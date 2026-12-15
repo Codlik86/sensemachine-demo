@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Исследования — SenseMachine</title>
+  <link rel="preconnect" href="https://rsms.me/">
+  <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+  <link rel="icon" type="image/svg+xml" href="media/logo-icon.svg">
+  <link rel="stylesheet" href="css/app.css?v=23">
+  <style>
+    .home-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+    .home-head h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
+    .home-head p { color: var(--muted); margin-top: 4px; }
+    .studies { padding: var(--edge); display: grid; gap: 8px; }
+    .studies-head { display: flex; justify-content: space-between; align-items: center; padding: 8px var(--tile-pad) 4px; }
+    .studies-head span { font-size: var(--fs-h); line-height: var(--lh-h); font-weight: 500; } .studies-head span + span { color: var(--muted); font-size: var(--fs-body); font-weight: 400; }
+    .st { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto 16px; gap: 12px; align-items: center; padding: 8px var(--tile-pad) 8px 8px; text-decoration: none; color: inherit; background: var(--tile); border-radius: 10px; box-shadow: var(--shadow-tile); transition: background-color 150ms ease, transform 140ms var(--ease-out); }
+    .st:active { transform: scale(0.995); }
+    @media (hover: hover) { .st:hover { background: #fcfcfc; } .st:hover .chev { color: var(--ink); } }
+    .st img { width: 96px; aspect-ratio: 16/9; border-radius: 6px; display: block; object-fit: cover; }
+    .st h2 { font-size: var(--t-base); font-weight: 500; line-height: 20px; }
+    .st .m { color: var(--muted); font-size: var(--t-sm); margin-top: 2px; }
+    .st .prog { width: 176px; white-space: nowrap; display: grid; gap: 6px; font-size: var(--t-sm); color: var(--muted); }
+    .st .prog .bar { height: 4px; border-radius: 4px; background: var(--fill); overflow: hidden; }
+    .st .prog .bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+    .chev { color: var(--faint); width: 16px; height: 16px; transition: color 150ms ease; }
+    .demo { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 16px var(--inset); }
+    .demo p { color: var(--muted); font-size: var(--t-sm); margin-top: 2px; }
+    .demo h3 { font-size: var(--t-base); font-weight: 500; }
+    @media (max-width: 720px) { .st { grid-template-columns: 72px minmax(0, 1fr); } .st img { width: 72px; } .st { row-gap: 8px; } .st .chev { display: none; } .st .prog, .st > .badge { grid-column: 2; justify-self: start; } .demo { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html"><img src="media/logo-icon.svg" alt="SenseMachine" width="28" height="28"></a>
+    <div class="spacer"></div>
+    <span class="balance" title="Баланс сессий"><span data-icon="coin"></span><b>1 250</b> сессий</span>
+    <span class="avatar">ЕС</span>
+  </header>
+  <main class="page">
+    <div class="home-head">
+      <h1>Исследования видео</h1>
+      <a class="btn btn-primary" href="setup.html"><span data-icon="plus"></span>Новое исследование</a>
+    </div>
+    <section class="card studies"><div class="studies-head"><span>Все исследования</span><span>4</span></div><div id="studies" style="display:grid;gap:8px"></div></section>
+    <div class="card demo">
+      <div><h2 class="h-sm">Пример отчёта</h2><p>Две версии видео, 212 зрителей</p></div>
+      <a class="btn" href="report.html">Открыть пример</a>
+    </div>
+  </main>
+  <script src="js/common.js?v=23"></script>
+  <script>
+    const rows = [
+      { name: 'Сбер — Вклад «Забота о будущем»', meta: '1 видео · 106 респондентов · 14 декабря', badge: ['c-green', 'Отчёт готов'], href: 'report.html?study=sber-vklad', t: 26, v: 'a' },
+      { name: 'Сбер — Программа долгосрочных сбережений', meta: '2 видео · 212 респондентов · 12 декабря', badge: ['c-green', 'Отчёт готов'], href: 'report.html', t: 6, v: 'b' },
+      { name: 'Новогодняя кампания, аниматик', meta: '1 видео · Яндекс Задания, OnIn', badge: ['c-sky', 'Идёт сбор'], prog: [134, 200], href: 'setup.html', t: 12, v: 'syn' },
+      { name: 'Видеобаннер для наружки, весна', meta: 'Черновик · изменено вчера', badge: ['badge-muted', 'Черновик'], href: 'setup.html', t: 26, v: 'syn' },
+    ];
+    document.getElementById('studies').innerHTML = rows.map((r) => `
+      <a class="st" href="${r.href}">
+        <img alt="" src="${SM.frameURL(r.t, 112, 63, r.v)}">
+        <div><h2>${r.name}</h2><p class="m">${r.meta}</p></div>
+        ${r.prog ? `<div class="prog"><span>${r.prog[0]} из ${r.prog[1]} респондентов</span><span class="bar"><i style="width:${r.prog[0] / r.prog[1] * 100}%"></i></span></div>` : `<span class="badge ${r.badge[0]}"><span class="dot"></span>${r.badge[1]}</span>`}
+        ${SM.icon('chevron', 'chev')}
+      </a>`).join('');
+  </script>
+</body>
+</html>
