@@ -268,7 +268,7 @@
       <div class="q-row" tabindex="0" role="button" aria-expanded="${state.openQ === item.id}">
         ${grip('Переместить вопрос')}
         <span class="ico ico-sm">${SM.icon(icon)}</span>
-        <span class="q-title">${esc(item.text) || 'Без текста'}</span>
+        <span class="q-title">${esc(item.text) || 'Новый вопрос'}</span>
         <span class="q-tags">${tags}</span>
       </div>
       <div class="q-edit on-tile">
@@ -313,7 +313,61 @@
     </li>`;
   }
 
+  /* ---------- what is still empty ---------- */
+  const isChoice = (x) => x.type === 'single' || x.type === 'multi';
+  function questionIssue(x) {
+    const noText = !x.text.trim();
+    const filled = x.options.filter((o) => o.t.trim()).length;
+    const badOpts = isChoice(x) && (filled < 2 || filled < x.options.length);
+    if (!noText && !badOpts) return null;
+    return {
+      chip: noText && badOpts ? 'Не заполнен' : noText ? 'Нужен текст' : filled < 2 ? 'Нужны варианты' : 'Пустой вариант',
+    };
+  }
+  // in page order, so "go to the first one" goes from top to bottom
+  const pathIssues = () => [
+    ...(state.screener.length ? [] : [{ step: 'screener' }]),
+    ...state.screener.filter(questionIssue).map((q) => ({ q })),
+    ...state.steps.flatMap((st) => (st.kind === 'survey' && !st.qs.length ? [{ step: st.id }] : st.qs.filter(questionIssue).map((q) => ({ q })))),
+  ];
+  const chipHTML = (text) => `<span class="badge badge-todo" data-todo><i></i>${text}</span>`;
+  // decorates the path in place: typing must not lose focus
+  function markIssues() {
+    document.querySelectorAll('#path .q').forEach((li) => {
+      const item = listOf(li.dataset.g)?.find((x) => x.id == li.dataset.q); if (!item) return;
+      // a question being written for the first time is left in peace
+      const open = state.openQ === item.id, is = open && !item.seen ? null : questionIssue(item);
+      const tags = li.querySelector('.q-tags'), old = tags.querySelector('[data-todo]');
+      if (!is) old?.remove();
+      else if (old?.textContent !== is.chip) { old?.remove(); tags.insertAdjacentHTML('afterbegin', chipHTML(is.chip)); }
+    });
+    const emptyHead = (head, on) => {
+      const old = head.querySelector(':scope > [data-todo]');
+      if (!on) old?.remove();
+      else if (!old) (head.querySelector('[data-delstep]') || head.lastElementChild).insertAdjacentHTML(head.matches('.sc-head') ? 'beforebegin' : 'afterend', chipHTML('Нет вопросов'));
+    };
+    emptyHead($('#path .stage-head'), !state.screener.length);
+    state.steps.forEach((st) => { const h = $(`[data-sid="${st.id}"] .sc-head`); if (h) emptyHead(h, st.kind === 'survey' && !st.qs.length); });
+    const n = pathIssues().length, b = $('#pathTodo');
+    b.hidden = !n; b.lastElementChild.textContent = `Осталось заполнить: ${n}`;
+  }
+  function goToIssue() {
+    const first = pathIssues()[0]; if (!first) return false;
+    if (first.q) { first.q.seen = true; state.openQ = first.q.id; renderPath(); }
+    const box = first.q ? $(`[data-q="${first.q.id}"]`) : $(`[data-lib="${first.step}"]`);
+    box.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    (first.q ? [...box.querySelectorAll('[data-k="text"], [data-opt]')].find((i) => !i.value.trim()) || box.querySelector('[data-addopt]') : box)?.focus({ preventScroll: true });
+    return true;
+  }
+  $('#pathTodo').addEventListener('click', goToIssue);
+
+  let lastOpen = null;
   function renderPath() {
+    if (lastOpen && lastOpen !== state.openQ) {
+      const left = [...state.screener, ...state.steps.flatMap((x) => x.qs)].find((x) => x.id === lastOpen);
+      if (left) left.seen = true;
+    }
+    lastOpen = state.openQ;
     const usedTpl = new Set(state.screener.map((x) => x.tpl).filter(Boolean));
     $('#path').innerHTML = `
       <li class="stage">
@@ -341,6 +395,7 @@
       </li>`;
     $('#shuffleRow').hidden = state.videos.length < 2;
     $('#shuffle').checked = state.shuffle;
+    markIssues();
   }
 
   const lib = $('#lib');
@@ -417,7 +472,7 @@
   $('#path').addEventListener('input', (e) => {
     if ('sname' in e.target.dataset) { state.steps.find((x) => x.id == e.target.closest('[data-sid]').dataset.sid).name = e.target.value; touch(); return; }
     const { item, li } = findQ(e.target); if (!item) return;
-    if (e.target.dataset.k === 'text') { item.text = e.target.value; li.querySelector('.q-title').textContent = item.text || 'Без текста'; }
+    if (e.target.dataset.k === 'text') { item.text = e.target.value; li.querySelector('.q-title').textContent = item.text || 'Новый вопрос'; }
     if (e.target.dataset.end) {
       item.scale[e.target.dataset.end] = e.target.value;
       li.querySelector('.scale-demo [inert]').innerHTML = scaleAnswer(item.scale, 'demo');
@@ -510,13 +565,13 @@
   /* ---------- summary / checklist ---------- */
   const checks = () => {
     const ready = state.videos.filter((v) => v.progress >= 1).length;
-    const cost = state.n * Math.max(1, ready);
+    const cost = state.n * Math.max(1, ready), todo = pathIssues().length;
     return {
       cost, ready,
       items: [
         { ok: !!state.name, text: 'Название', href: '#s-basics', step: 'basics' },
         { ok: ready > 0, text: ready > 1 ? `${ready} видео загружено` : ready ? 'Видео загружено' : 'Загрузите видео', href: '#s-videos', step: 'videos' },
-        { ok: state.screener.length > 0 && state.screener.every((x) => x.text) && state.steps.every((st) => (st.kind === 'video' || st.qs.length) && st.qs.every((x) => x.text)), text: 'Путь респондента', href: '#s-path', step: 'path' },
+        { ok: !todo, text: todo ? `Путь респондента: осталось ${todo}` : 'Путь респондента', href: '#s-path', step: 'path' },
         { ok: state.sources.size > 0 && state.n >= 100, text: state.n < 100 ? 'Минимум 100 респондентов' : 'Аудитория и источники', href: '#s-audience', step: 'audience' },
         { ok: cost <= BALANCE, text: cost <= BALANCE ? 'Хватает сессий' : 'Не хватает сессий', href: '#s-audience' },
       ],
@@ -524,6 +579,7 @@
   };
   function renderSummary() {
     const { cost, ready, items } = checks();
+    markIssues();
     $('#checklist').innerHTML = items.map((i) => `<li class="${i.ok ? 'ok' : ''}"><span class="c">${SM.icon('check')}</span><a href="${i.href}">${i.text}</a></li>`).join('');
     $('#launchBtn').setAttribute('aria-disabled', String(!items.every((i) => i.ok)));
     $('#cN').textContent = SM.fmt(state.n);
@@ -541,6 +597,10 @@
     });
   }
 
+  $('#checklist').addEventListener('click', (e) => {
+    if (e.target.closest('a[href="#s-path"]') && goToIssue()) e.preventDefault();
+  });
+
   // active step on scroll
   const io = new IntersectionObserver((ents) => ents.forEach((en) => {
     if (en.isIntersecting) document.querySelectorAll('.step').forEach((s) => s.classList.toggle('active', `s-${s.dataset.step}` === en.target.id));
@@ -552,6 +612,7 @@
     const { items } = checks();
     const miss = items.find((i) => !i.ok);
     if (miss) {
+      if (miss.step === 'path') { goToIssue(); return; }
       document.querySelector(miss.href).scrollIntoView({ behavior: 'smooth', block: 'start' });
       if (miss.step === 'basics') { nameEl.classList.add('invalid'); setTimeout(() => nameEl.focus({ preventScroll: true }), 400); }
       SM.toast(`Осталось: ${miss.text.toLowerCase()}`);

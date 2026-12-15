@@ -540,3 +540,5 @@ input[type=range] { flex: 1; accent-color: var(--accent); }
 .sample-line { margin: 8px 0 0; font-size: var(--fs-cap); line-height: var(--lh-cap); color: var(--muted); }
 .sample-line button { padding: 4px; margin: -4px; border: 0; border-radius: 6px; background: none; color: var(--accent-ink); font: inherit; font-weight: 500; cursor: pointer; }
 .sample-line button:hover { text-decoration: underline; }
+
+#s-path .sec-head { gap: 12px; }
