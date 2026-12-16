@@ -357,6 +357,52 @@
     return r.val !== '' && (x.scale.mode === 'points' ? points(x.scale).includes(r.val) : r.val >= x.scale.min && r.val <= x.scale.max);
   }
   const condBad = (owner) => !!owner.cond && owner.cond.rules.some((r) => !ruleOk(sourceOf(owner, r), r));
+  /* can anybody meet it? A condition is unfolded into alternative sets of facts about answers,
+     including what it takes for the asked question itself to be shown; one non-contradictory set is enough */
+  const NOT = { in: 'out', out: 'in', min: 'lt', max: 'gt', eq: 'ne', has: 'no', no: 'has' };
+  const mul = (a, b) => (a.length * b.length > 4000 ? null : a.flatMap((x) => b.map((y) => [...x, ...y])));
+  const all = (list) => list.reduce((a, b) => (a && b ? mul(a, b) : null), [[]]);
+  const any = (list) => (list.includes(null) ? null : list.flat());
+  const homes = (x) => [state.steps.find((st) => st.qs.includes(x)), x].filter((o) => o?.cond && !condBad(o));
+  const meets = (o) => {
+    const parts = o.cond.rules.map((r) => { const x = sourceOf(o, r); return all([[[{ x, op: r.op, val: r.val }]], ...homes(x).map(meets)]); });
+    return o.cond.join === 'and' ? all(parts) : any(parts);
+  };
+  const misses = (o) => {
+    const parts = o.cond.rules.map((r) => {
+      const x = sourceOf(o, r), shown = homes(x);
+      return any([all([[[{ x, op: NOT[r.op], val: r.val }]], ...shown.map(meets)]), ...shown.map(misses)]);
+    });
+    return o.cond.join === 'and' ? any(parts) : all(parts);
+  };
+  function agree(facts) {
+    const by = Map.groupBy ? Map.groupBy(facts, (f) => f.x) : facts.reduce((m, f) => m.set(f.x, [...(m.get(f.x) || []), f]), new Map());
+    return [...by].every(([x, fs]) => {
+      if (isChoice(x)) {
+        const banned = new Set(fs.filter((f) => f.op === 'out').flatMap((f) => f.val)), left = picksOf(x).map((o) => o.id).filter((id) => !banned.has(id)), need = fs.filter((f) => f.op === 'in');
+        return x.type === 'multi' ? left.length > 0 && need.every((f) => f.val.some((id) => left.includes(id))) : left.some((id) => need.every((f) => f.val.includes(id)));
+      }
+      if (x.type === 'open') return !fs.some((a) => a.op === 'has' && fs.some((b) => b.op === 'no' && a.val.trim().toLowerCase().includes(b.val.trim().toLowerCase())));
+      const s = x.scale, d = s.step, tries = s.mode === 'points' ? points(s) : [s.min, s.max, ...fs.flatMap((f) => [f.val, round(f.val - d), round(f.val + d)])].filter((v) => v >= s.min && v <= s.max);
+      return tries.some((v) => fs.every((f) => ({ min: v >= f.val, max: v <= f.val, eq: v === f.val, lt: v < f.val, gt: v > f.val, ne: v !== f.val }[f.op])));
+    });
+  }
+  const possible = (sets) => !sets || sets.some(agree);
+  const condDead = (owner) => {
+    if (!owner.cond || condBad(owner)) return false;
+    const st = owner.kind ? null : state.steps.find((k) => k.qs.includes(owner));
+    if (st?.cond && !condBad(st)) return possible(meets(st)) && !possible(all([meets(st), meets(owner)]));
+    return !possible(meets(owner));
+  };
+  const condFail = (owner) => condBad(owner) || condDead(owner);
+  const condChip = (owner) => (condBad(owner) ? 'Проверьте условие' : 'Условие невыполнимо');
+  // every video is conditional and someone may slip past all of them
+  const someSeeNothing = () => {
+    const vids = state.steps.filter((st) => st.kind === 'video');
+    if (!vids.length || vids.some((st) => !st.cond || condFail(st))) return false;
+    const sets = all(vids.map(misses));
+    return !!sets && sets.some(agree);
+  };
   const newRule = (x) => ({ ref: x?.id ?? null, op: x ? Object.keys(opsOf(x))[0] : '', val: x && isChoice(x) ? [] : '' });
   const isBlank = (r) => !r.val.length && typeof r.val !== 'number';
 
@@ -395,13 +441,14 @@
   const condHTML = (owner) => `<div class="cond">
       <div class="cond-head">${SM.icon('split')}<b>Показать, если</b><button class="btn btn-ghost btn-sm" type="button" data-delcond>Убрать</button></div>
       ${owner.cond.rules.map((r, i) => ruleHTML(owner, r, i)).join('')}
+      <p class="hint" data-dead ${condDead(owner) ? '' : 'hidden'}>Эти ответы не могут совпасть, поэтому никто это не увидит. Измените условие</p>
       <div class="cond-foot"><button class="chip-btn" type="button" data-addrule>${SM.icon('plus')}Ещё условие</button>${owner.kind ? '<button class="btn btn-sm" type="button" data-donecond>Готово</button>' : ''}</div>
     </div>`;
   // the condition of a whole step is its first row
   function condTile(st) {
     if (!st.cond) return '';
     if (state.openQ === openKey(st)) return `<div class="cond-tile open">${condHTML(st)}</div>`;
-    return `<button class="cond-tile" type="button" data-opencond>${SM.icon('split')}<span>${condBad(st) ? 'Показать, если…' : `Если ${esc(condText(st))}`}</span>${condBad(st) ? chipHTML('Проверьте условие') : ''}</button>`;
+    return `<button class="cond-tile" type="button" data-opencond>${SM.icon('split')}<span>${condBad(st) ? 'Показать, если…' : `Если ${esc(condText(st))}`}</span>${condFail(st) ? chipHTML(condChip(st)) : ''}</button>`;
   }
   const condOwner = (el) => findQ(el).item || state.steps.find((x) => x.id == el.closest('[data-sid]')?.dataset.sid);
   // redraws only the builder and returns focus to the same control
@@ -542,13 +589,14 @@
     const noText = !x.text.trim();
     const filled = x.options.filter((o) => o.t.trim()).length;
     const badOpts = isChoice(x) && (filled < 2 || filled < x.options.length);
-    const badCond = condBad(x);
+    const badCond = condFail(x);
+    const allOut = !x.cond && x.options.length > 0 && x.options.every((o) => o.rule === 'screen');
     const badQuota = !!quotaIssue(x);
-    if (!noText && !badOpts && !badCond && !badQuota) return null;
+    if (!noText && !badOpts && !badCond && !badQuota && !allOut) return null;
     return {
-      onlyCond: !noText && !badOpts && badCond,
-      onlyQuota: !noText && !badOpts && !badCond,
-      chip: !noText && !badOpts ? (badCond ? 'Проверьте условие' : 'Проверьте квоты') : noText && badOpts ? 'Не заполнен' : noText ? 'Нужен текст' : filled < 2 ? 'Нужны варианты' : 'Пустой вариант',
+      onlyCond: !noText && !badOpts && !allOut && badCond,
+      onlyQuota: !noText && !badOpts && !allOut && !badCond,
+      chip: !noText && !badOpts ? (allOut ? 'Отсеивает всех' : badCond ? condChip(x) : 'Проверьте квоты') : noText && badOpts ? 'Не заполнен' : noText ? 'Нужен текст' : filled < 2 ? 'Нужны варианты' : 'Пустой вариант',
     };
   }
   // in page order, so "go to the first one" goes from top to bottom
@@ -556,7 +604,7 @@
     ...(state.screener.length ? [] : [{ step: 'screener' }]),
     ...state.screener.filter(questionIssue).map((q) => ({ q })),
     ...state.steps.flatMap((st) => [
-      ...(condBad(st) ? [{ cond: st }] : []),
+      ...(condFail(st) ? [{ cond: st }] : []),
       ...(st.kind === 'survey' && !st.qs.length ? [{ step: st.id }] : st.qs.filter(questionIssue).map((q) => ({ q }))),
     ]),
   ];
@@ -584,6 +632,9 @@
     };
     emptyHead($('#path .stage-head'), !state.screener.length);
     state.steps.forEach((st) => { const h = $(`[data-sid="${st.id}"] .sc-head`); if (h) emptyHead(h, st.kind === 'survey' && !st.qs.length); });
+    const opened = ownerByKey(state.openQ), dead = $('.q.open [data-dead], .cond-tile.open [data-dead]');
+    if (dead && opened?.cond) dead.hidden = !condDead(opened);
+    $('#pathNote').hidden = !someSeeNothing();
     const n = pathIssues().length, b = $('#pathTodo');
     b.hidden = !n; b.lastElementChild.textContent = `Осталось заполнить: ${n}`;
   }
@@ -593,8 +644,8 @@
     if (first.q) { first.q.seen = true; state.openQ = first.q.id; renderPath(); }
     const box = first.cond ? $(`[data-sid="${first.cond.id}"] .cond-tile`) : first.q ? $(`[data-q="${first.q.id}"]`) : $(`[data-lib="${first.step}"]`);
     box.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    const badRule = (o) => { const i = o.cond.rules.findIndex((r) => !ruleOk(sourceOf(o, r), r)); return box.querySelector(`[data-rule-i="${i}"] [data-cval], [data-rule-i="${i}"] [data-pick]`) || box.querySelector(`[data-rule-i="${i}"] [data-ref]`); };
-    (first.cond ? badRule(first.cond) : first.q && questionIssue(first.q).onlyCond ? badRule(first.q) : first.q && questionIssue(first.q).onlyQuota ? box.querySelector('[data-pct]') || box.querySelector('[data-delquota]') : first.q ? [...box.querySelectorAll('[data-k="text"], [data-opt]')].find((i) => !i.value.trim()) || box.querySelector('[data-addopt]') : box)?.focus({ preventScroll: true });
+    const badRule = (o) => { const i = Math.max(0, o.cond.rules.findIndex((r) => !ruleOk(sourceOf(o, r), r))); return box.querySelector(`[data-rule-i="${i}"] [data-cval], [data-rule-i="${i}"] [data-pick]`) || box.querySelector(`[data-rule-i="${i}"] [data-ref]`); };
+    (first.cond ? badRule(first.cond) : first.q && questionIssue(first.q).onlyCond ? badRule(first.q) : first.q && questionIssue(first.q).onlyQuota ? box.querySelector('[data-pct]') || box.querySelector('[data-delquota]') : first.q ? [...box.querySelectorAll('[data-k="text"], [data-opt]')].find((i) => !i.value.trim()) || box.querySelector('[data-rule]') || box.querySelector('[data-addopt]') : box)?.focus({ preventScroll: true });
     return true;
   }
   $('#pathTodo').addEventListener('click', goToIssue);
@@ -768,6 +819,7 @@
   /* ---------- 4. audience ---------- */
   const nRange = $('#nRange'), nInput = $('#n');
   const setN = (v, from) => {
+    v = Math.round(v);
     state.n = v;
     if (from !== 'range') nRange.value = Math.min(1000, v);
     if (from !== 'input') nInput.value = v;
@@ -776,6 +828,7 @@
   };
   nRange.addEventListener('input', () => setN(+nRange.value, 'range'));
   nInput.addEventListener('input', () => setN(+nInput.value || 0, 'input'));
+  nInput.addEventListener('change', () => { nInput.value = state.n; });
 
   function renderSources() {
     $('#sources').innerHTML = SOURCES.map((s) => `
@@ -814,12 +867,12 @@
   /* ---------- summary / checklist ---------- */
   const checks = () => {
     const ready = state.videos.filter((v) => v.progress >= 1).length;
-    const cost = state.n * Math.max(1, ready), todo = pathIssues().length;
+    const total = state.videos.length, cost = state.n * Math.max(1, total), todo = pathIssues().length;
     return {
       cost, ready,
       items: [
         { ok: !!state.name, text: 'Название', href: '#s-basics', step: 'basics' },
-        { ok: ready > 0, text: ready > 1 ? `${ready} видео загружено` : ready ? 'Видео загружено' : 'Загрузите видео', href: '#s-videos', step: 'videos' },
+        { ok: ready > 0 && ready === total, text: ready < total ? (total > 1 ? `Загружаем видео: ${ready} из ${total}` : 'Загружаем видео') : ready > 1 ? `${ready} видео загружено` : ready ? 'Видео загружено' : 'Загрузите видео', href: '#s-videos', step: 'videos' },
         { ok: !todo, text: todo ? `Путь респондента: осталось ${todo}` : 'Путь респондента', href: '#s-path', step: 'path' },
         { ok: state.sources.size > 0 && state.n >= 100, text: state.n < 100 ? 'Минимум 100 респондентов' : 'Аудитория и источники', href: '#s-audience', step: 'audience' },
         { ok: cost <= BALANCE, text: cost <= BALANCE ? 'Хватает сессий' : 'Не хватает сессий', href: '#s-audience' },
@@ -827,13 +880,14 @@
     };
   };
   function renderSummary() {
-    const { cost, ready, items } = checks();
+    const { cost, items } = checks();
     markIssues(); renderQuotas();
     $('#checklist').innerHTML = items.map((i) => `<li class="${i.ok ? 'ok' : ''}"><span class="c">${SM.icon('check')}</span><a href="${i.href}">${i.text}</a></li>`).join('');
     $('#launchBtn').setAttribute('aria-disabled', String(!items.every((i) => i.ok)));
     $('#cN').textContent = SM.fmt(state.n);
-    $('#cV').textContent = `×${Math.max(1, ready)}`;
-    $('#cost').textContent = SM.fmt(cost);
+    const upTo = state.steps.some((st) => st.kind === 'video' && st.cond) ? 'до ' : ''; // not everyone gets every video
+    $('#cV').textContent = `${upTo}${Math.max(1, state.videos.length)}`;
+    $('#cost').textContent = upTo + SM.fmt(cost);
     const left = BALANCE - cost;
     const hint = $('#costHint');
     hint.hidden = left >= 0;
@@ -872,11 +926,10 @@
 
   function startCollection() {
     const { cost } = checks();
-    $('#balance').textContent = SM.fmt(BALANCE - cost);
     $('#setupView').hidden = true; $('#collectView').hidden = false;
     $('#cTitle').textContent = state.name;
     const ready = state.videos.filter((v) => v.progress >= 1).length;
-    $('#cMeta').textContent = `${ready} видео · ${state.lang === 'RU' ? 'русский' : 'английский'} · списано ${SM.fmt(cost)} сессий${state.videos.some((v) => v.src) ? ' · отчёт в демо будет на примере Сбера' : ''}`;
+    $('#cMeta').textContent = `${ready} видео · ${state.lang === 'RU' ? 'русский' : 'английский'} · в резерве ${SM.fmt(cost)} ${SM.plural(cost, 'сессия', 'сессии', 'сессий')}${state.videos.some((v) => v.src) ? ' · отчёт в демо будет на примере Сбера' : ''}`;
     $('#pGoal').textContent = SM.fmt(state.n);
     window.scrollTo({ top: 0 });
     const slug = 'sm.pro/s/k7Qm2x';
@@ -911,31 +964,40 @@
     SM.toast('Ссылка скопирована');
   });
 
-  let sim;
+  let sim, simStep;
   function simulate() {
-    const goal = state.n;
+    const goal = state.n, reserve = checks().cost;
+    const vids = state.steps.filter((st) => st.kind === 'video'), perHead = vids.reduce((a, st) => a + (st.cond ? 0.5 : 1), 0); // a conditional video reaches about half
     let open = 0, cam = 0, scr = 0, done = 0, proc = 0, rej = 0;
     const srcIds = [...state.sources]; const perSrc = Object.fromEntries(srcIds.map((i) => [i, 0]));
-    const step = () => {
-      if (done >= goal) { clearInterval(sim); $('#finishSim').classList.add('pulse'); SM.toast('Сбор завершён, отчёт готов'); return; }
+    simStep = () => {
       const add = Math.ceil(goal / 40);
-      open += add * 4; cam += Math.round(add * 1.6); scr += Math.round(add * 1.25);
-      const newDone = Math.min(goal - done, add);
-      proc += newDone; rej += Math.random() < 0.4 ? 1 : 0;
-      const finished = Math.min(proc, Math.ceil(add * 0.9)); proc -= finished; done = Math.min(goal, done + finished);
+      if (done < goal) {
+        // same order as the path: link, screener, camera, video
+        open += add * 4; scr += Math.round(add * 2.4); cam += Math.round(add * 1.25);
+        proc += Math.min(goal - done - proc, add); rej += Math.random() < 0.4 ? 1 : 0;
+        const finished = Math.min(proc, Math.ceil(add * 0.9)); proc -= finished; done += finished;
+      }
       srcIds.forEach((id, i) => { perSrc[id] = Math.round(done * (i === 0 ? 0.6 : 0.4 / Math.max(1, srcIds.length - 1)) * (srcIds.length === 1 ? 1 / 0.6 : 1)); });
       $('#pDone').textContent = SM.fmt(done); renderCollectQuotas(done);
       $('#barDone').style.transform = `scaleX(${done / goal})`;
       $('#barProc').style.transform = `scaleX(${Math.min(1, (done + proc) / goal)})`;
       $('#lgDone').textContent = done; $('#lgProc').textContent = proc; $('#lgRej').textContent = rej;
-      $('#fOpen').textContent = SM.fmt(open); $('#fCam').textContent = SM.fmt(cam); $('#fScr').textContent = SM.fmt(scr); $('#fDone').textContent = SM.fmt(done + proc);
+      $('#fOpen').textContent = SM.fmt(open); $('#fCam').textContent = SM.fmt(cam); $('#fScr').textContent = SM.fmt(scr); $('#fDone').textContent = SM.fmt(done + proc + rej);
       srcIds.forEach((id) => { const el = document.querySelector(`[data-srcn="${id}"]`); if (el) el.textContent = `${perSrc[id]} ${SM.plural(perSrc[id], 'человек', 'человека', 'человек')}`; });
+      const spent = Math.round(done * perHead), over = done >= goal;
+      $('#cSpent').textContent = SM.fmt(spent); $('#cReserve').textContent = SM.fmt(over ? 0 : reserve - spent);
+      $('#balance').textContent = SM.fmt(BALANCE - (over ? spent : reserve));
+      if (over) {
+        clearInterval(sim); sim = null; $('#finishSim').classList.add('pulse'); $('#pauseBtn').hidden = true;
+        SM.toast(spent < reserve ? `Сбор завершён, ${SM.fmt(reserve - spent)} ${SM.plural(reserve - spent, 'сессия вернулась', 'сессии вернулись', 'сессий вернулось')} на баланс` : 'Сбор завершён, отчёт готов');
+      }
     };
-    step(); sim = setInterval(step, 700);
+    simStep(); sim = setInterval(simStep, 700);
   }
   $('#pauseBtn').addEventListener('click', (e) => {
     if (sim) { clearInterval(sim); sim = null; e.target.textContent = 'Продолжить'; SM.toast('Сбор приостановлен'); }
-    else { e.target.textContent = 'Приостановить'; simulate(); }
+    else { e.target.textContent = 'Приостановить'; sim = setInterval(simStep, 700); }
   });
   $('#finishSim').addEventListener('click', () => { location.href = state.videos.filter((v) => v.progress >= 1).length > 1 ? 'report.html' : 'report.html?study=sber-vklad'; });
 
@@ -967,7 +1029,8 @@
     ];
   };
   // answers given in the preview drive the conditions, as they will for a respondent
-  let pvA = {};
+  let pvA = {}, pvOut = false;
+  const pvSay = (text, warn) => { $('#pvNote').textContent = text; $('#pvNote').classList.toggle('warn', !!warn); };
   const passes = (owner) => {
     const ok = (r) => {
       const x = sourceOf(owner, r), a = x && pvA[x.id];
@@ -986,7 +1049,12 @@
   }
   function nextPv() {
     const screens = pvScreens(), skipped = [];
-    if (screens[pv].q) keepAnswer(screens[pv].q);
+    const x = screens[pv].q;
+    if (x) {
+      keepAnswer(x);
+      const out = state.screener.includes(x) && isChoice(x) && x.options.find((o) => o.rule === 'screen' && pvA[x.id]?.includes(o.id));
+      if (out) { pvOut = true; showPv(); pvSay(`Отсев по ответу «${out.t.trim()}»`); return; }
+    }
     do {
       pv++;
       const s = screens[pv]; if (!s.owners?.length || s.owners.every(passes)) break;
@@ -994,14 +1062,16 @@
       skipped.push(s.q ? s.q.text.trim() || 'Новый вопрос' : s.name);
     } while (pv < screens.length - 1);
     showPv();
-    $('#pvNote').textContent = skipped.length ? `Пропущено по условию: ${skipped.length > 1 ? skipped.length : `«${skipped[0]}»`}` : '';
+    pvSay(skipped.length ? `Пропущено по условию: ${skipped.length > 1 ? skipped.length : `«${skipped[0]}»`}` : '');
   }
   function showPv() {
     const screens = pvScreens();
     clearInterval(pvTimer); cancelAnimationFrame(pvRaf); $('#pvFile')?.pause();
     $('#pvSteps').innerHTML = screens.map((_, i) => `<span class="${i <= pv ? 'on' : ''}"></span>`).join('');
-    const cur = screens[pv]; $('#pvStage').innerHTML = cur.html;
-    $('#pvNext').textContent = pv === screens.length - 1 ? 'Закрыть' : 'Далее';
+    const en = state.lang === 'EN';
+    const cur = pvOut ? { html: `<div class="pv-card"><span class="ico">${SM.icon('door')}</span><h2>${en ? 'Thank you for your time' : 'Спасибо, что уделили время'}</h2><p>${en ? 'This study needs a different audience. You will be returned to the panel.' : 'Для этого исследования нужны другие участники. Сейчас вернём вас на площадку.'}</p></div>` } : screens[pv];
+    $('#pvStage').innerHTML = cur.html;
+    $('#pvNext').textContent = pvOut || pv === screens.length - 1 ? 'Закрыть' : 'Далее';
     if (cur.kind === 'cam') setTimeout(() => $('#cam')?.classList.add('ok'), 900);
     if (cur.kind === 'calib') {
       const pts = [[10, 15], [90, 15], [50, 50], [10, 85], [90, 85]]; let k = 0;
@@ -1019,13 +1089,25 @@
       pvRaf = requestAnimationFrame(draw);
     }
   }
-  $('#previewBtn').addEventListener('click', () => { pv = 0; pvA = {}; $('#pvNote').textContent = ''; dlg.showModal(); showPv(); });
-  $('#pvNext').addEventListener('click', () => { const n = $('#pvStage .pv-number input'); if (n && !n.reportValidity()) return;
-    const o = $('#pvStage .pv-open textarea');
-    if (o && answerLen(o.value) < +o.dataset.min) { o.classList.add('invalid'); o.focus(); return; }
-     if (pv >= pvScreens().length - 1) return dlg.close(); nextPv(); });
+  $('#previewBtn').addEventListener('click', () => { pv = 0; pvA = {}; pvOut = false; pvSay(''); dlg.showModal(); showPv(); });
+  // every question needs an answer: screening, quotas and conditions all rely on it
+  function pvAnswered() {
+    const stage = $('#pvStage'), number = stage.querySelector('.pv-number input'), text = stage.querySelector('.pv-open textarea'), picks = [...stage.querySelectorAll('input[name=pvq]')];
+    if (number?.value && !number.reportValidity()) return false;
+    const ok = number ? !!number.value : text ? answerLen(text.value) >= Math.max(1, +text.dataset.min) : !picks.length || picks.some((i) => i.checked);
+    if (ok) return true;
+    if (text) text.classList.add('invalid');
+    pvSay(state.lang === 'EN' ? 'Please answer to continue' : 'Ответьте, чтобы продолжить', true);
+    (number || text || picks[0]).focus();
+    return false;
+  }
+  $('#pvNext').addEventListener('click', () => {
+    if (pvOut || pv >= pvScreens().length - 1) return dlg.close();
+    if (pvAnswered()) nextPv();
+  });
   $('#pvStage').addEventListener('input', (e) => {
-    const o = e.target.closest('.pv-open textarea'), small = o?.nextElementSibling; if (!small) return;
+    if ($('#pvNote').classList.contains('warn')) pvSay('');
+    const o = e.target.closest('.pv-open textarea'), small = o?.nextElementSibling; if (!small) { o?.classList.remove('invalid'); return; }
     small.textContent = lenHint(+o.dataset.min, o.value, state.lang === 'EN');
     if (!small.textContent) o.classList.remove('invalid');
   });

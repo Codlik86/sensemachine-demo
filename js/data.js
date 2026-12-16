@@ -87,6 +87,49 @@
     mean,
   };
 
+  /* ---------- answers to the questions of the path, in path order ----------
+     cells: people by gender and age, so the screener filter gives consistent counts.
+     w — shares per option; tilt — how much an option gains with young people and with women */
+  window.REPORT.cells = { my: 40, fy: 47, mo: 58, fo: 67 };
+  const SCORE = (v, text, w) => ({ id: `score-${v}`, type: 'scale', text, w, from: 'Совсем не понравилось', to: 'Очень понравилось' });
+  const SCREENER = { label: 'Скринер', qs: [
+    { type: 'single', text: 'Ваш пол', by: 'gender', options: ['Мужской', 'Женский'] },
+    { type: 'single', text: 'Сколько вам лет?', by: 'age', options: ['18–24', '25–34', '35–44', '45–55'] },
+  ] };
+  const MEMORY = { type: 'multi', text: 'Что запомнилось из видео?', options: ['Машина из будущего', 'Диалог о накоплениях', 'Экран телефона с приложением', 'Ставка до 25%', 'Ничего из этого'], w: [0.71, 0.38, 0.22, 0.29, 0.06], tilt: [[0.1, 0], [-0.2, 0.1], [0.15, 0], [-0.1, -0.05], [0, 0]] };
+  const QUOTES = [
+    ['mo', 'Слишком долго говорят, я потерял нить примерно на середине.'],
+    ['fy', 'Не поняла, при чём тут машина, если речь о вкладе.'],
+    ['fo', 'Мелкий текст внизу не успела прочитать.'],
+    ['my', 'Начало крутое, а потом обычная реклама банка.'],
+    ['fo', 'Про условия ничего толком не сказали, только ставка.'],
+    ['mo', 'Диалог какой-то неживой.'],
+    ['my', 'Узнал отсылку к фильму, но про сам продукт не запомнил.'],
+    ['fy', 'Темно, лица плохо видно.'],
+  ];
+  window.REPORT.answers = [
+    SCREENER,
+    { label: 'Версия А', qs: [
+      SCORE('a', 'Насколько вам понравилось видео?', [0.04, 0.06, 0.09, 0.12, 0.15, 0.17, 0.15, 0.12, 0.06, 0.04]),
+      { type: 'open', text: 'Что не понравилось?', after: { id: 'score-a', max: 5 }, quotes: QUOTES },
+    ] },
+    { label: 'Версия Б', qs: [
+      SCORE('b', 'Насколько вам понравилось видео?', [0.01, 0.02, 0.04, 0.06, 0.09, 0.14, 0.2, 0.22, 0.13, 0.09]),
+      { type: 'open', text: 'Что не понравилось?', after: { id: 'score-b', max: 5 }, quotes: [
+        ['fo', 'Концовка обрывается, хотелось больше про условия.'],
+        ['mo', 'Музыка громче голоса.'],
+        ['fy', 'Машина понравилась, а банк будто из другой истории.'],
+        ['my', 'Мелкий шрифт на последнем кадре.'],
+        ['fo', 'Не поняла, на какой срок вклад.'],
+        ['mo', 'Много вспышек, глазам неприятно.'],
+      ] },
+    ] },
+    { label: 'Опрос', qs: [
+      { type: 'single', text: 'Какая версия понравилась больше?', options: ['Версия А', 'Версия Б', 'Обе одинаково'], w: [0.24, 0.55, 0.21], tilt: [[-0.1, 0], [0.1, 0.1], [0, 0]] },
+      MEMORY,
+    ] },
+  ];
+
   /* second case: one video, nothing to compare (report.html?study=sber-vklad) */
   if (new URLSearchParams(location.search).get('study') === 'sber-vklad') {
     const R = window.REPORT, data = makeVideo('a', 1.6);
@@ -96,6 +139,12 @@
     R.study = { ...R.study, name: 'Сбер — Вклад «Забота о будущем»', finished: '14 декабря 2026', n: 106, rejected: 4, sources: ['Яндекс Задания'] };
     R.segments = [['all', 'Все', 106], ['m', 'Мужчины', 51], ['f', 'Женщины', 55], ['y', '18–34', 44], ['o', '35–55', 62]].map(([id, label, n]) => ({ id, label, n }));
     R.videos = [{ id: 'a', name: 'Видео', file: 'sber_zabota_30s.mp4', data, percentile: { arousal: 64, valence: 71, load: 47 } }];
+    R.cells = { my: 21, fy: 23, mo: 30, fo: 32 };
+    R.answers = [SCREENER, { label: 'Опрос', qs: [
+      SCORE('a', 'Насколько вам понравилось видео?', [0.01, 0.02, 0.04, 0.05, 0.1, 0.13, 0.19, 0.23, 0.14, 0.09]),
+      { type: 'open', text: 'Что не понравилось?', after: { id: 'score-a', max: 5 }, quotes: QUOTES.slice(1, 7) },
+      MEMORY,
+    ] }];
     const density = { claim1: 2.1, claim2: 2.84, screen: 1.2, logo: 2.62 };
     R.packshot.zones.forEach((z) => { z.a = density[z.id]; });
     R.packshot.criteria.forEach((c, i) => { c.a = [true, true, false, true][i]; });

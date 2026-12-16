@@ -64,11 +64,9 @@
   const tabs = $('#tabs');
   tabs.innerHTML = `<span class="pill"></span>` + R.videos.map((v) =>
     `<button role="tab" data-tab="${v.id}"><img alt="" src="${SM.frameURL(6, 64, 36, v.id)}">${v.name}</button>`).join('') +
-    `<button role="tab" data-tab="cmp">${SM.icon('compare')}Сравнение</button>`;
-  const single = R.videos.length < 2;
-  tabs.hidden = single;
+    (R.videos.length > 1 ? `<button role="tab" data-tab="cmp">${SM.icon('compare')}Сравнение</button>` : '') +
+    `<button role="tab" data-tab="ans">${SM.icon('checks')}Ответы</button>`;
   const movePill = () => {
-    if (single) return;
     const b = tabs.querySelector(`[data-tab="${state.tab}"]`); const pill = tabs.querySelector('.pill');
     pill.style.width = b.offsetWidth + 'px'; pill.style.transform = `translateX(${b.offsetLeft - 3}px)`; pill.style.left = '3px';
     tabs.querySelectorAll('button').forEach((x) => x.setAttribute('aria-selected', x === b));
@@ -382,11 +380,59 @@
        <table class="cmp-table"><thead><tr><th>Показатель</th>${vs.map((v) => `<th><i style="background:${VID_HEX[v.id]}"></i>${v.name}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`);
   }
 
+  /* ---------- answers: every question of the path, in the order it was asked ---------- */
+  const IN_SEG = { all: () => true, m: (c) => c[0] === 'm', f: (c) => c[0] === 'f', y: (c) => c[1] === 'y', o: (c) => c[1] === 'o' };
+  const cellsNow = () => Object.entries(R.cells).filter(([c]) => IN_SEG[state.seg](c));
+  // whole people: rounding keeps the total
+  const split = (n, w) => {
+    const sum = w.reduce((a, b) => a + b, 0), raw = w.map((x) => n * x / sum), out = raw.map(Math.floor);
+    let left = n - out.reduce((a, b) => a + b, 0);
+    raw.map((x, i) => [x - out[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left-- > 0) out[i]++; });
+    return out;
+  };
+  function countsOf(x) {
+    const len = x.type === 'scale' ? x.w.length : x.options.length, total = Array(len).fill(0);
+    cellsNow().forEach(([c, n]) => {
+      const female = c[0] === 'f', young = c[1] === 'y';
+      const w = x.by === 'gender' ? (female ? [0, 1] : [1, 0]) : x.by === 'age' ? (young ? [45, 55, 0, 0] : [0, 0, 56, 44])
+        : x.w.map((k, i) => { const t = x.tilt?.[i] || (x.type === 'scale' ? [(i - 4.5) * 0.03, (i - 4.5) * 0.02] : [0, 0]); return Math.max(0, k * (1 + (young ? 1 : -1) * t[0] + (female ? 1 : -1) * t[1])); });
+      (x.type === 'multi' ? w.map((k) => Math.round(n * Math.min(1, k))) : split(n, w)).forEach((k, i) => { total[i] += k; });
+    });
+    return total;
+  }
+  const ansKind = { single: 'Один вариант', multi: 'Можно несколько', scale: 'Шкала 1–10', open: 'Открытый вопрос' };
+  function answerCard(x) {
+    const asked = cellsNow().reduce((a, [, n]) => a + n, 0);
+    const src = x.after && R.answers.flatMap((g) => g.qs).find((k) => k.id === x.after.id);
+    const n = src ? countsOf(src).slice(0, x.after.max).reduce((a, b) => a + b, 0) : asked;
+    const sub = `<p class="ans-sub"><span>${ansKind[x.type]}</span><span>${n} ${SM.plural(n, 'ответ', 'ответа', 'ответов')}</span>${src ? `<span>Если оценка не больше ${x.after.max}</span>` : ''}</p>`;
+    const pct = (k) => Math.round(k / Math.max(1, n) * 100);
+    let body;
+    if (x.type === 'open') {
+      const mine = x.quotes.filter(([c]) => IN_SEG[state.seg](c)).slice(0, 4);
+      body = `<div class="rows ans-quotes">${mine.map(([, t]) => `<p>${t}</p>`).join('')}</div>${n > mine.length ? `<p class="ans-more">Ещё ${n - mine.length} в выгрузке Excel</p>` : ''}`;
+    } else {
+      const c = countsOf(x), top = Math.max(...c);
+      if (x.type === 'scale') {
+        const avg = c.reduce((a, k, i) => a + k * (i + 1), 0) / Math.max(1, n);
+        body = `<div class="rows ans-scale"><div class="ans-avg"><b>${avg.toFixed(1).replace('.', ',')}</b><span>средняя оценка из 10</span></div>
+          <div class="ans-cols" role="img" aria-label="${c.map((k, i) => `${i + 1}: ${pct(k)}%`).join(', ')}">${c.map((k, i) => `<span><small>${pct(k)}%</small><i style="height:${Math.round(k / Math.max(1, top) * 72)}px"></i><em>${i + 1}</em></span>`).join('')}</div>
+          <div class="ans-ends"><span>${x.from}</span><span>${x.to}</span></div></div>`;
+      } else {
+        body = `<div class="rows ans-rows">${x.options.map((t, i) => `<div><span>${t}</span><span class="meter"><span style="width:${pct(c[i])}%"></span></span><b>${pct(c[i])}%</b><small>${c[i]}</small></div>`).join('')}</div>`;
+      }
+    }
+    return blk('s6', `ans-${R.answers.flatMap((g) => g.qs).indexOf(x)}`, '', '', x.text, '', '', sub + body);
+  }
+  const answers = () => R.answers.map((g) => `<h2 class="ans-group">${g.label}</h2>${g.qs.map(answerCard).join('')}`).join('');
+
   /* ---------- render ---------- */
   function render() {
     cancelAnimationFrame(heatRaf); heatRaf = null;
     $('#tip').classList.remove('show');
-    if (state.tab === 'cmp') {
+    if (state.tab === 'ans') {
+      bento.innerHTML = answers();
+    } else if (state.tab === 'cmp') {
       const vs = R.videos.map((v) => get(v.id));
       bento.innerHTML = comparison(vs) + profile(vs) + dynamics(vs) + packshot(vs);
       wireDynamics(vs); wirePack(vs);

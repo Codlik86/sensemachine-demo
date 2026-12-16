@@ -365,3 +365,29 @@ svg.chart.radar { flex: 1 1 0; min-height: 300px; height: auto; width: 100%; }
 }
 @media (max-width: 760px) {
 }
+
+/* ================= Answers ================= */
+.ans-group { grid-column: 1 / -1; margin-top: 8px; padding-left: var(--inset); font-size: var(--fs-h); line-height: var(--lh-h); font-weight: 500; }
+.ans-group:first-child { margin-top: 0; }
+.ans-sub { display: flex; flex-wrap: wrap; gap: 0 12px; margin: -8px 0 12px; padding: 0 var(--tile-pad); font-size: var(--fs-cap); line-height: var(--lh-cap); color: var(--muted); }
+.ans-rows > div { gap: 12px; }
+.ans-rows > div > span:first-child { flex: 0 0 40%; min-width: 0; }
+.ans-rows .meter { flex: 1; }
+.ans-rows .meter span { background: var(--accent); }
+.ans-rows b { flex: none; width: 36px; text-align: right; }
+.ans-rows small { flex: none; width: 28px; font-size: inherit; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rows.ans-scale { display: block; padding: var(--tile-pad); }
+.rows.ans-scale > * + * { border-top: 0; }
+.ans-scale .ans-avg { display: flex; align-items: baseline; gap: 8px; color: var(--muted); }
+.ans-avg b { font-size: var(--fs-title); line-height: var(--lh-title); }
+.ans-scale .ans-cols { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; align-items: end; margin-top: 8px; }
+.ans-cols > span { display: grid; justify-items: center; gap: 4px; }
+.ans-cols small, .ans-cols em { font-size: var(--fs-micro); line-height: var(--lh-micro); font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ans-cols em { color: var(--ink); }
+.ans-cols i { display: block; width: 100%; min-height: 2px; border-radius: 4px; background: var(--accent); }
+.ans-scale .ans-ends { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; font-size: var(--fs-micro); line-height: var(--lh-micro); color: var(--muted); }
+.ans-quotes p { margin: 0; }
+.ans-more { margin: 8px 0; padding: 0 var(--tile-pad); font-size: var(--fs-cap); line-height: var(--lh-cap); color: var(--muted); }
+.ans-rows, .ans-quotes { flex: 1; grid-auto-rows: minmax(36px, auto); align-content: start; }
+.rows.ans-scale > * { padding: 0; }
+.rows.ans-scale { flex: 1; }

@@ -612,3 +612,9 @@ button.cond-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .cq-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) 80px; align-items: center; gap: 12px; font-size: var(--fs-cap); line-height: var(--lh-cap); }
 .cq .bar span { transition: none; }
 @media (max-width: 560px) { .quotas-row { display: grid; gap: 2px; } .quotas-g { justify-content: flex-start; } .quota-row { grid-template-columns: minmax(0, 1fr) 72px 80px; gap: 8px; } }
+
+.path-note { margin: -4px 0 16px; line-height: var(--lh-cap); }
+.path-note[hidden], .cond [data-dead][hidden] { display: none; }
+.cond p { margin: 0; line-height: var(--lh-cap); }
+.funnel-note b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+#pvNote.warn { color: var(--red-ink); }
