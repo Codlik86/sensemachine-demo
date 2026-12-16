@@ -335,23 +335,19 @@
   function packshot(vs) {
     const P2 = R.packshot, max = 3.2, cmp = vs.length > 1;
     const num = (x) => x.toFixed(2).replace('.', ',');
-    const rows = P2.zones.map((z) => `<div class="sb" data-zone="${z.id}">
-        <span class="sb-l">${z.label}</span>
-        <span class="sb-t">${vs.map((v) => `<span class="track" title="${v.name}: ${num(z[v.id])}"><span class="fill" style="background:${ZC[z.id]};width:${(z[v.id] / max) * 100}%;opacity:${v === vs[0] ? 1 : .45}"></span><i style="left:${(P2.threshold / max) * 100}%"></i></span>`).join('')}</span>
-        <span class="sb-v">${vs.map((v) => `<b>${num(z[v.id])}</b>`).join('')}</span></div>`).join('');
+    const letter = (v) => v.name.slice(-1);
+    const rows = P2.zones.map((z) => `<div class="zone" data-zone="${z.id}"><span>${z.label}</span>
+        <span class="zone-bars">${vs.map((v, i) => `<span class="zone-bar"><span class="meter"><span style="background:${ZC[z.id]};width:${(z[v.id] / max) * 100}%;opacity:${i ? .45 : 1}"></span><i style="left:${(P2.threshold / max) * 100}%"></i></span><span>${cmp ? `<small>${letter(v)}</small>` : ''}<b>${num(z[v.id])}</b></span></span>`).join('')}</span></div>`).join('');
     const mark = (ok, label) => `<span class="m ${ok ? 'c-green' : 'c-red'}" role="img" aria-label="${label}${ok ? 'да' : 'нет'}">${SM.icon(ok ? 'check' : 'x')}</span>`;
-    const crit = P2.criteria.map((c) => `<li><span>${c.text}</span>${vs.map((v) => mark(c[v.id], cmp ? v.name + ': ' : '')).join('')}</li>`).join('');
+    const crit = P2.criteria.map((c) => `<div class="crit"><span>${c.text}</span>${vs.map((v) => mark(c[v.id], cmp ? v.name + ': ' : '')).join('')}</div>`).join('');
     return blk(cmp ? 's12' : 's6', 'pack', 'grid', 'c-violet', 'Анализ пэкшота', '',
       'Плотность взглядов — сколько внимания получает зона с учётом её площади. Засечка на полосе — порог 2,5: правее него зона работает. Цвет полосы совпадает с рамкой зоны на кадре.',
       `<div class="pack">
         <div class="pack-frame"><canvas id="packCanvas" width="1280" height="720"></canvas>
           ${P2.zones.map((z) => `<div class="aoi" data-aoi="${z.id}" style="--c:${ZC[z.id]};left:${z.box[0] * 100}%;top:${z.box[1] * 100}%;width:${z.box[2] * 100}%;height:${z.box[3] * 100}%"></div>`).join('')}
         </div>
-        <div class="pack-col"><div class="cap"><span>Плотность взглядов</span><span class="thr-k"><i></i>порог 2,5</span></div>
-          <div class="sbs">${rows}</div>
-          ${cmp ? `<div class="cap"><span>Верхняя полоса — ${vs[0].name}, нижняя — ${vs[1].name}</span></div>` : ''}
-        </div>
-        <div class="pack-col"><div class="cap"><span>Проверка пэкшота</span>${cmp ? '<span class="ab"><b>А</b><b>Б</b></span>' : ''}</div><ul class="crit">${crit}</ul></div>
+        <div class="rows"><div class="rows-head"><span>Плотность взглядов</span><span class="thr-k"><i></i>порог 2,5</span></div>${rows}</div>
+        <div class="rows"><div class="rows-head"><span>Проверка пэкшота</span>${cmp ? `<span class="ab">${vs.map((v) => `<b>${letter(v)}</b>`).join('')}</span>` : `<span>${P2.criteria.filter((c) => c[vs[0].id]).length} из ${P2.criteria.length}</span>`}</div>${crit}</div>
       </div>`);
   }
   function wirePack(vs) {

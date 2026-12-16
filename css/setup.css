@@ -542,3 +542,73 @@ input[type=range] { flex: 1; accent-color: var(--accent); }
 .sample-line button:hover { text-decoration: underline; }
 
 #s-path .sec-head { gap: 12px; }
+
+/* ================= Conditions ================= */
+.q-main { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.cond-line { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: var(--fs-cap); line-height: var(--lh-cap); color: var(--muted); }
+.cond-line[hidden] { display: none; }
+.cond-line svg { flex: none; width: 14px; height: 14px; }
+.cond-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q.open .cond-line { display: none; } /* the builder says the same */
+.opts-add, .sc-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.opts-add { padding: 2px 0 0 26px; }
+.q-edit > .q-foot { padding-top: 12px; border-top: 1px solid var(--line-strong); }
+.cond { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.q-edit > .cond { padding-top: 12px; border-top: 1px solid var(--line-strong); }
+.cond-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.cond-head svg { flex: none; width: 16px; height: 16px; }
+.cond-head b { flex: 1; font-weight: 500; }
+.rule { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.rule-q, .rule-v { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.cond .select, .cond .input { height: 32px; border-radius: 8px; text-overflow: ellipsis; }
+.rule-q .select { flex: 1; min-width: 0; }
+.rule-v [data-op] { flex: none; width: 136px; }
+.rule-v > .input { flex: 1; min-width: 0; }
+.rule-v > .cval-n { flex: none; width: 112px; }
+.rule-v > .hint { line-height: 32px; }
+.cond .cond-join { width: 76px; }
+.picks { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pick { max-width: 100%; min-height: 32px; padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--tile); color: var(--ink); text-align: left; overflow-wrap: anywhere; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; }
+.pick[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .pick[aria-pressed="false"]:hover { background: var(--hover); } }
+.cond-foot { display: flex; justify-content: space-between; gap: 8px; }
+.cond-tile { width: 100%; min-width: 0; border: 0; border-radius: 8px; background: var(--surface); text-align: left; }
+button.cond-tile { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px var(--tile-pad) 6px 8px; font-size: var(--fs-cap); line-height: var(--lh-cap); color: var(--muted); cursor: pointer; }
+button.cond-tile > svg { flex: none; width: 16px; height: 16px; }
+button.cond-tile > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.cond-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { button.cond-tile:hover { color: var(--ink); } }
+.cond-tile.open { padding: 8px var(--tile-pad) var(--tile-pad); box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
+#pvNote { flex: 1; min-width: 0; font-size: var(--fs-cap); line-height: var(--lh-cap); color: var(--muted); }
+@media (max-width: 560px) { .opts-add { padding-left: 0; } .rule-v { flex-wrap: wrap; } .rule-v > .picks { flex-basis: 100%; } }
+
+/* ================= Quotas ================= */
+.quota { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 12px; border-top: 1px solid var(--line-strong); }
+.quota .cond-head { gap: 8px; }
+.quota .cond-head [hidden] { display: none; }
+.quota-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 88px; align-items: center; gap: 12px; min-height: 32px; cursor: text; }
+.quota-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quota-row .input.num { width: 72px; height: 32px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+.quota-n { text-align: right; white-space: nowrap; font-size: var(--fs-cap); line-height: var(--lh-cap); color: var(--muted); font-variant-numeric: tabular-nums; }
+.quota p { margin: 0; line-height: var(--lh-cap); }
+.target { margin-bottom: 8px; }
+.quotas { margin-bottom: 20px; padding: var(--tile-pad); border-radius: 10px; background: var(--tile); box-shadow: var(--shadow-tile); }
+.quotas-head { display: grid; }
+.quotas-head b { font-weight: 500; }
+.quotas-head small { font-size: var(--fs-cap); line-height: var(--lh-cap); color: var(--muted); }
+.quotas-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; margin-top: 8px; min-height: 36px; padding: 6px 8px; border: 0; border-radius: 8px; background: var(--surface); text-align: left; cursor: pointer; }
+.quotas-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .quotas-row:hover { background: var(--hover); } }
+.quotas-q { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quotas-g { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 12px; font-size: var(--fs-cap); line-height: var(--lh-cap); color: var(--muted); }
+.quotas-g b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.quotas-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.quotas-add .chip-btn { max-width: 100%; }
+.quotas-add .chip-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cquotas { display: grid; gap: 16px; margin-bottom: 20px; }
+.cquotas[hidden] { display: none; }
+.cq { display: grid; gap: 8px; }
+.cq-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) 80px; align-items: center; gap: 12px; font-size: var(--fs-cap); line-height: var(--lh-cap); }
+.cq .bar span { transition: none; }
+@media (max-width: 560px) { .quotas-row { display: grid; gap: 2px; } .quotas-g { justify-content: flex-start; } .quota-row { grid-template-columns: minmax(0, 1fr) 72px 80px; gap: 8px; } }
