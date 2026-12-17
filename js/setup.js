@@ -149,7 +149,7 @@
   const drop = $('#drop');
   const picker = $('#videoFile');
   const MAX_SEC = 120;
-  let pickAtEnd = false;
+  let pickAt = null; // index in the path; null is after the last video
   const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec) % 60).padStart(2, '0')}`;
   const thumbOf = (v) => (v.src ? v.poster : SM.frameURL(5, 128, 72, v.v));
 
@@ -174,23 +174,24 @@
     };
     el.src = src;
   });
-  async function addFiles(files, atEnd) {
+  async function addFiles(files, at = null) {
     for (const file of files) {
       try {
         const info = await probe(file);
-        addVideo({ file: file.name, name: file.name.replace(/\.[^.]+$/, ''), ...info }, atEnd);
-      } catch (err) { SM.toast(`${esc(file.name)}: ${err.message}`, { label: 'Другой файл', icon: 'alert', run: () => pick(atEnd) }); }
+        addVideo({ file: file.name, name: file.name.replace(/\.[^.]+$/, ''), ...info }, at);
+        if (at !== null) at++;
+      } catch (err) { SM.toast(`${esc(file.name)}: ${err.message}`, { label: 'Другой файл', icon: 'alert', run: () => pick(at) }); }
     }
   }
-  const pick = (atEnd = false) => { pickAtEnd = atEnd; picker.value = ''; picker.click(); };
-  picker.addEventListener('change', () => addFiles([...picker.files], pickAtEnd));
+  const pick = (at = null) => { pickAt = at; picker.value = ''; picker.click(); };
+  picker.addEventListener('change', () => addFiles([...picker.files], pickAt));
 
-  const addVideo = (src, atEnd = false) => {
+  const addVideo = (src, to = null) => {
     const v = { id: uid++, ...src, type: VIDEO_TYPES[0], progress: 0 };
     state.videos.push(v);
     // from the button under the path: to the end, where the button is.
     // from the upload area: after the last video, so the closing survey stays last
-    const at = atEnd ? state.steps.length : state.steps.findLastIndex((x) => x.kind === 'video') + 1;
+    const at = to ?? state.steps.findLastIndex((x) => x.kind === 'video') + 1;
     state.steps.splice(at, 0, { id: uid++, kind: 'video', vid: v.id, qs: [] });
     renderVideos(); renderPath(); touch();
     const tick = setInterval(() => {
@@ -654,13 +655,16 @@
     ]),
   ];
   const chipHTML = (text) => `<span class="badge badge-todo" data-todo><i></i>${text}</span>`;
+  // a question being written for the first time is left in peace
+  const shownIssue = (item) => {
+    const now = questionIssue(item);
+    return state.openQ === item.id && (!item.seen || now?.onlyQuota || (item.cond?.fresh && now?.onlyCond)) ? null : now;
+  };
   // decorates the path in place: typing must not lose focus
   function markIssues() {
     document.querySelectorAll('#path .q').forEach((li) => {
       const item = listOf(li.dataset.g)?.find((x) => x.id == li.dataset.q); if (!item) return;
-      // a question being written for the first time is left in peace
-      const open = state.openQ === item.id, now = questionIssue(item);
-      const is = open && (!item.seen || now?.onlyQuota || (item.cond?.fresh && now?.onlyCond)) ? null : now;
+      const open = state.openQ === item.id, is = shownIssue(item);
       const tags = li.querySelector('.q-tags'), old = tags.querySelector('[data-todo]');
       if (!is) old?.remove();
       else if (old?.textContent !== is.chip) { old?.remove(); tags.insertAdjacentHTML('afterbegin', chipHTML(is.chip)); }
@@ -682,6 +686,7 @@
     $('#pathNote').hidden = !someSeeNothing();
     const n = pathIssues().length, b = $('#pathTodo');
     b.hidden = !n; b.lastElementChild.textContent = `Осталось заполнить: ${n}`;
+    renderOutline();
   }
   function goToIssue() {
     const first = pathIssues()[0]; if (!first) return false;
@@ -741,9 +746,21 @@
     `<button class="menu-item" role="menuitem" data-type="${k}"><span class="ico ico-sm">${SM.icon(t.icon)}</span><span>${t.label}<small>${t.hint}</small></span></button>`).join('');
   document.body.append(lib);
   lib.style.position = 'absolute';
+  function popAt(menu, btn) {
+    const r = btn.getBoundingClientRect();
+    menu.style.top = `${r.bottom + window.scrollY + 6}px`; menu.style.left = `${Math.max(8, Math.min(r.left, document.documentElement.clientWidth - menu.offsetWidth - 8))}px`;
+    menu.style.setProperty('--origin', 'top left');
+    menu.classList.toggle('open');
+  }
 
   // a closed menu keeps its place: after a resize it would widen the page
-  window.addEventListener('resize', () => { lib.classList.remove('open'); lib.style.left = '0px'; });
+  window.addEventListener('resize', () => [lib, $('#addMenu')].forEach((m) => { m.classList.remove('open'); m.style.left = '0px'; }));
+
+  function addSurvey(at) {
+    const st = { id: uid++, kind: 'survey', name: 'Опрос', qs: [] };
+    state.steps.splice(at, 0, st); renderPath(); touch();
+    const b = $(`[data-sid="${st.id}"] [data-lib]`); scrollTo(b); b.focus({ preventScroll: true });
+  }
 
   const findQ = (el) => {
     const li = el.closest('[data-q]'); if (!li) return {};
@@ -760,16 +777,11 @@
     if (t.closest('[data-lib]')) {
       const btn = t.closest('[data-lib]'); libTarget = btn.dataset.lib;
       lib.querySelector('[data-type=open]').hidden = libTarget === 'screener'; // the screener sorts people by exact answers
-      const r = btn.getBoundingClientRect();
-      lib.style.top = `${r.bottom + window.scrollY + 6}px`; lib.style.left = `${Math.max(8, Math.min(r.left, document.documentElement.clientWidth - lib.offsetWidth - 8))}px`;
-      lib.style.setProperty('--origin', 'top left');
-      e.stopPropagation(); lib.classList.toggle('open'); return;
+      e.stopPropagation(); popAt(lib, btn); return;
     }
-    const av = t.closest('[data-addvideo]'); if (av) { pick(av.dataset.addvideo === 'end'); return; }
+    const av = t.closest('[data-addvideo]'); if (av) { pick(av.dataset.addvideo === 'end' ? state.steps.length : null); return; }
     if (t.closest('[data-addsurvey]')) {
-      const st = { id: uid++, kind: 'survey', name: 'Опрос', qs: [] };
-      state.steps.push(st); renderPath(); touch();
-      $(`[data-sid="${st.id}"] [data-lib]`).focus(); return;
+      addSurvey(state.steps.length); return;
     }
     if (t.closest('[data-delstep]')) { removeStep(state.steps.find((x) => x.id == t.closest('[data-sid]').dataset.sid)); return; }
     if (picClick(t) || condClick(t)) return;
@@ -859,8 +871,8 @@
     listOf(libTarget).push(item); state.openQ = item.id;
     lib.classList.remove('open'); renderPath(); focusOpen(); touch();
   });
-  document.addEventListener('click', (e) => { if (!lib.contains(e.target)) lib.classList.remove('open'); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lib.classList.remove('open'); });
+  document.addEventListener('click', (e) => { [lib, $('#addMenu')].forEach((m) => { if (!m.contains(e.target)) m.classList.remove('open'); }); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') [lib, $('#addMenu')].forEach((m) => m.classList.remove('open')); });
   // values change in place: replacing the buttons would swallow a click that follows typing
   function refreshScale(item, modeChanged) {
     const li = $(`[data-q="${item.id}"]`); if (!li) return;
@@ -955,22 +967,66 @@
     hint.hidden = left >= 0;
     hint.textContent = left >= 0 ? '' : `Не хватает ${SM.fmt(-left)} ${SM.plural(-left, 'сессии', 'сессий', 'сессий')}.`;
     hint.classList.toggle('warn', left < 0);
-    document.querySelectorAll('.step').forEach((s) => {
-      const it = items.find((i) => i.step === s.dataset.step);
-      s.classList.toggle('done', !!it?.ok);
-      s.querySelector('.step-n').innerHTML = it?.ok ? SM.icon('check') : [...s.parentNode.children].indexOf(s) + 1;
-    });
   }
 
   $('#checklist').addEventListener('click', (e) => {
     if (e.target.closest('a[href="#s-path"]') && goToIssue()) e.preventDefault();
   });
 
-  // active step on scroll
-  const io = new IntersectionObserver((ents) => ents.forEach((en) => {
-    if (en.isIntersecting) document.querySelectorAll('.step').forEach((s) => s.classList.toggle('active', `s-${s.dataset.step}` === en.target.id));
-  }), { rootMargin: '-40% 0px -55% 0px' });
-  document.querySelectorAll('.sec').forEach((s) => io.observe(s));
+  /* ---------- outline: the blocks of the study with their questions ---------- */
+  const outline = $('#outline');
+  let olBusy = false, olActive = '', olHold = 0;
+  const olDot = (why) => (why ? `<i class="ol-dot" role="img" aria-label="${why}" title="${why}"></i>` : '');
+  const olGrip = '<button class="grip" type="button" tabindex="-1" aria-hidden="true">' + SM.icon('grip') + '</button>';
+  function renderOutline() {
+    if (olBusy) return;
+    const qs = (list, g) => (list.length ? `<ol class="ol-qs">${list.map((x) => `<li class="ol-q" data-oq="${x.id}" data-g="${g}">${olGrip}<button class="ol-go" type="button" data-go="q${x.id}"><span>${esc(x.text.trim()) || 'Новый вопрос'}</span>${olDot(shownIssue(x)?.chip)}</button></li>`).join('')}</ol>` : '');
+    const ins = (i) => `<button class="ol-ins" type="button" data-ins="${i}" aria-label="Вставить сюда видео или опрос" title="Вставить сюда">${SM.icon('plus')}</button>`;
+    const html = `<ol class="ol">
+      <li class="ol-step"><button class="ol-go" type="button" data-go="screener">${SM.icon('filter')}<span>Скринер</span>${olDot(state.screener.length ? '' : 'Нет вопросов')}</button>${qs(state.screener, 'screener')}</li>
+      ${state.videos.length ? '' : `<li class="ol-step"><button class="ol-go none" type="button" data-go="videos">${SM.icon('film')}<span>Загрузите видео</span></button></li>`}
+      ${state.steps.map((st, i) => {
+        const v = st.kind === 'video' && videoOf(st);
+        return `<li class="ol-step mv" data-os="${st.id}">${ins(i)}${olGrip}<button class="ol-go" type="button" data-go="s${st.id}">${SM.icon(v ? 'film' : 'text')}<span>${esc(v ? v.name || 'Без названия' : st.name || 'Опрос')}</span>${olDot(condFail(st) ? condChip(st) : st.kind === 'survey' && !st.qs.length ? 'Нет вопросов' : '')}</button>${qs(st.qs, st.id)}</li>`;
+      }).join('')}</ol>
+      <button class="ol-add" type="button" data-ins="${state.steps.length}">${SM.icon('plus')}Добавить</button>`;
+    if (outline.dataset.html !== html) { outline.innerHTML = html; outline.dataset.html = html; }
+    olMark(olActive);
+  }
+  function olMark(key) {
+    olActive = key;
+    outline.querySelectorAll('[data-go]').forEach((b) => (b.dataset.go === key ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+  }
+  // the question being edited, or the block in the middle of the screen
+  function olSpy() {
+    if (performance.now() < olHold) return;
+    const seen = (el, a, b) => { const r = el.getBoundingClientRect(); return r.top < b && r.bottom > a; };
+    const open = $('#path .q.open'), y = window.innerHeight * 0.4;
+    if (open && seen(open, 120, window.innerHeight - 80)) { olMark(`q${open.dataset.q}`); return; }
+    const st = [...document.querySelectorAll('#path > [data-sid]')].find((el) => seen(el, y, y));
+    olMark(st ? `s${st.dataset.sid}` : seen($('#path > .stage'), y, y) ? 'screener' : '');
+  }
+  let olRaf;
+  window.addEventListener('scroll', () => { cancelAnimationFrame(olRaf); olRaf = requestAnimationFrame(olSpy); }, { passive: true });
+  const addMenu = $('#addMenu');
+  addMenu.innerHTML = [['video', 'film', 'Видео'], ['survey', 'text', 'Опрос']].map(([k, i, l]) => `<button class="menu-item" role="menuitem" data-add="${k}"><span class="ico ico-sm">${SM.icon(i)}</span>${l}</button>`).join('');
+  let addAt = 0;
+  outline.addEventListener('click', (e) => {
+    const ins = e.target.closest('[data-ins]');
+    if (ins) { addAt = +ins.dataset.ins; e.stopPropagation(); lib.classList.remove('open'); popAt(addMenu, ins); return; }
+    const b = e.target.closest('[data-go]'); if (!b) return;
+    const key = b.dataset.go;
+    if (key[0] === 'q') { state.openQ = +key.slice(1); renderPath(); }
+    const el = key === 'videos' ? $('#s-videos') : key === 'screener' ? $('#path > .stage') : $(key[0] === 'q' ? `[data-q="${key.slice(1)}"]` : `[data-sid="${key.slice(1)}"]`);
+    olMark(key); olHold = performance.now() + 900;
+    el.scrollIntoView({ block: key[0] === 'q' && el.offsetHeight < window.innerHeight - 200 ? 'center' : 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (key[0] === 'q') el.querySelector('[data-k="text"]').focus({ preventScroll: true });
+  });
+  addMenu.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-add]'); if (!b) return;
+    addMenu.classList.remove('open');
+    if (b.dataset.add === 'video') pick(addAt); else addSurvey(addAt);
+  });
 
   /* ---------- launch ---------- */
   $('#launchBtn').addEventListener('click', () => {
@@ -1210,18 +1266,26 @@
     reorder(arr, from, to); renderPath();
     $(isQ ? `[data-q="${li.dataset.q}"] .grip` : `[data-sid="${li.dataset.sid}"] .grip`).focus();
   });
-  $('#path').addEventListener('pointerdown', (e) => {
+  const pageScroll = { pos: () => window.scrollY, by: (d) => window.scrollBy(0, d), top: () => 120, bottom: () => window.innerHeight - 60 };
+  const outlineScroll = { pos: () => outline.scrollTop, by: (d) => { outline.scrollTop += d; }, top: () => outline.getBoundingClientRect().top + 16, bottom: () => outline.getBoundingClientRect().bottom - 16 };
+  $('#path').addEventListener('pointerdown', (e) => { const g = e.target.closest('.grip'); if (g && e.button === 0) drag(e, g, sortable(g), pageScroll); });
+  outline.addEventListener('pointerdown', (e) => {
     const g = e.target.closest('.grip'); if (!g || e.button !== 0) return;
-    const { li, items, arr } = sortable(g), list = li.parentElement;
+    const li = g.closest('.ol-q') || g.closest('.ol-step'), isQ = li.matches('.ol-q');
+    drag(e, g, { li, items: isQ ? [...li.parentElement.children] : [...outline.querySelectorAll('[data-os]')], arr: isQ ? listOf(li.dataset.g) : state.steps }, outlineScroll);
+  });
+  function drag(e, g, { li, items, arr }, sc) {
+    const list = li.parentElement;
     if (items.length < 2) return;
     e.preventDefault(); g.focus({ preventScroll: true });
     const from = items.indexOf(li), rects = items.map((x) => x.getBoundingClientRect());
-    const h = rects[from].height + rects[1].top - rects[0].bottom, y0 = e.clientY + window.scrollY;
+    const h = rects[from].height + rects[1].top - rects[0].bottom, y0 = e.clientY + sc.pos();
     let to = from, y = e.clientY, raf;
+    olBusy = sc === outlineScroll;
     g.setPointerCapture(e.pointerId);
     li.classList.add('dragging'); list.classList.add('sorting');
     const place = () => {
-      const dy = Math.max(rects[0].top - rects[from].top, Math.min(rects.at(-1).bottom - rects[from].bottom, y + window.scrollY - y0));
+      const dy = Math.max(rects[0].top - rects[from].top, Math.min(rects.at(-1).bottom - rects[from].bottom, y + sc.pos() - y0));
       li.style.transform = `translateY(${dy}px)`;
       // swap once the leading edge passes the neighbour's middle: works for cards of any height
       const top = rects[from].top + dy, bottom = rects[from].bottom + dy;
@@ -1230,8 +1294,8 @@
       items.forEach((x, i) => { if (x === li) return; const shift = (from < to && i > from && i <= to) ? -h : (from > to && i < from && i >= to) ? h : 0; x.style.transform = shift ? `translateY(${shift}px)` : ''; });
     };
     const edge = () => { // long paths: scroll while the card is held near the screen edge
-      const d = y < 120 ? -8 : y > window.innerHeight - 60 ? 8 : 0;
-      if (d) { window.scrollBy(0, d); place(); }
+      const d = y < sc.top() ? -8 : y > sc.bottom() ? 8 : 0;
+      if (d) { sc.by(d); place(); }
       raf = requestAnimationFrame(edge);
     };
     raf = requestAnimationFrame(edge);
@@ -1242,10 +1306,10 @@
       if (ev.type === 'pointercancel') { to = from; items.forEach((x) => { x.style.transform = ''; }); }
       li.classList.remove('dragging'); li.style.transform = `translateY(${to > from ? rects[to].bottom - rects[from].bottom : rects[to].top - rects[from].top}px)`;
       reorder(arr, from, to);
-      setTimeout(() => { list.classList.remove('sorting'); renderPath(); }, 200);
+      setTimeout(() => { list.classList.remove('sorting'); olBusy = false; outline.dataset.html = ''; renderPath(); }, 200);
     };
     g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
-  });
+  }
 
   // a study opened from the list: a draft goes on where it stopped, a running one shows its progress
   const from = new URLSearchParams(location.search).get('study');

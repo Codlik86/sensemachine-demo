@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://rsms.me/">
   <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
   <link rel="icon" type="image/svg+xml" href="media/logo-icon.svg?v=2">
-  <link rel="stylesheet" href="css/app.css?v=58">
-  <link rel="stylesheet" href="css/setup.css?v=58">
+  <link rel="stylesheet" href="css/app.css?v=60">
+  <link rel="stylesheet" href="css/setup.css?v=60">
 </head>
 <body>
   <header class="topbar">
@@ -26,12 +26,7 @@
 
   <!-- ============ SETUP ============ -->
   <main class="page setup" id="setupView">
-    <nav class="steps" aria-label="Разделы">
-      <a href="#s-basics" class="step" data-step="basics"><span class="step-n">1</span>Основное</a>
-      <a href="#s-videos" class="step" data-step="videos"><span class="step-n">2</span>Видео</a>
-      <a href="#s-path" class="step" data-step="path"><span class="step-n">3</span>Путь респондента</a>
-      <a href="#s-audience" class="step" data-step="audience"><span class="step-n">4</span>Аудитория</a>
-    </nav>
+    <nav class="steps" id="outline" aria-label="Блоки исследования"></nav>
 
     <div class="flow">
       <!-- 1. Basics -->
@@ -172,6 +167,7 @@
 
   <!-- Block library popover -->
   <div class="pop lib" id="lib" role="menu"></div>
+  <div class="pop" id="addMenu" role="menu"></div>
 
   <!-- Respondent preview -->
   <dialog class="sheet preview" id="preview">
@@ -186,7 +182,7 @@
     </div>
   </dialog>
 
-  <script src="js/common.js?v=58"></script>
-  <script src="js/setup.js?v=58"></script>
+  <script src="js/common.js?v=60"></script>
+  <script src="js/setup.js?v=60"></script>
 </body>
 </html>

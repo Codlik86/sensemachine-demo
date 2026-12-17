@@ -1,12 +1,6 @@
 /* ---------- Setup layout ---------- */
 .setup { display: grid; grid-template-columns: 188px minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
 .steps { position: sticky; top: 88px; display: grid; gap: 2px; }
-.step { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; color: var(--ink-2); text-decoration: none; font-weight: 550; font-size: var(--t-sm); transition: background-color 160ms ease, color 160ms ease; }
-.step:hover { background: rgba(23,23,31,.04); color: var(--ink); }
-.step.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
-.step-n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: #e7e7ee; color: var(--ink-2); flex: none; transition: background-color 200ms ease, color 200ms ease; }
-.step.done .step-n { background: var(--green); color: #fff; }
-.step.done .step-n svg { width: 13px; height: 13px; }
 
 .flow { display: grid; gap: 18px; min-width: 0; }
 .sec { padding: 24px; scroll-margin-top: 84px; }
@@ -242,11 +236,6 @@ input[type=range] { flex: 1; accent-color: var(--accent); }
 /* ===== BoardUI pass ===== */
 .setup { gap: 24px; }
 .steps { top: 80px; }
-.step { padding: 8px; border-radius: 10px; color: var(--ink); font-weight: 400; font-size: var(--t-base); }
-.step:hover { background: var(--surface); }
-.step.active { background: var(--surface); box-shadow: none; font-weight: 500; }
-.step-n { width: 20px; height: 20px; font-size: 12px; font-weight: 500; background: var(--fill); color: var(--muted); }
-.step.done .step-n { background: var(--green); }
 
 .flow { gap: 16px; }
 .sec { padding: 20px; scroll-margin-top: 76px; }
@@ -331,22 +320,21 @@ input[type=range] { flex: 1; accent-color: var(--accent); }
 .calib { border: 0; }
 
 /* ===== round 2: checkboxes + air ===== */
-.step { gap: 10px; padding: 8px 10px; }
-.step-n, .checklist .c { width: 16px; height: 16px; border-radius: 4px; border: 1px solid #d4d4d4; background: #fff; display: grid; place-items: center; font-size: 0; }
-.step-n svg, .checklist .c svg { width: 12px; height: 12px; color: #fff; opacity: 0; }
-.step.done .step-n, .checklist li.ok .c { border-color: transparent; background: var(--grad-primary); box-shadow: inset 0 2px 0 rgba(255,255,255,.25), inset 0 0 0 1px var(--accent); }
-.step.done .step-n svg, .checklist li.ok .c svg { opacity: 1; }
+.checklist .c { width: 16px; height: 16px; border-radius: 4px; border: 1px solid #d4d4d4; background: #fff; display: grid; place-items: center; font-size: 0; }
+.checklist .c svg { width: 12px; height: 12px; color: #fff; opacity: 0; }
+.checklist li.ok .c { border-color: transparent; background: var(--grad-primary); box-shadow: inset 0 2px 0 rgba(255,255,255,.25), inset 0 0 0 1px var(--accent); }
+.checklist li.ok .c svg { opacity: 1; }
 .checklist { gap: 10px; }
 .checklist li { gap: 10px; }
 
 .opt-rule { width: 148px; }
 
 /* ===== round 3: round markers in BoardUI style ===== */
-.step-n, .checklist .c { width: 20px; height: 20px; border-radius: 50%; font-size: 12px; font-weight: 500; color: var(--muted); background: var(--fill); border: 0; box-shadow: none; }
+.checklist .c { width: 20px; height: 20px; border-radius: 50%; font-size: 12px; font-weight: 500; color: var(--muted); background: var(--fill); border: 0; box-shadow: none; }
 .checklist .c { background: var(--tile); box-shadow: inset 0 0 0 1px #d4d4d4; }
-.step-n svg, .checklist .c svg { width: 12px; height: 12px; stroke-width: 2.2; }
-.step.done .step-n, .checklist li.ok .c { background: var(--grad-primary); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), inset 0 0 0 1px var(--accent); color: #fff; }
-.step.done .step-n, .checklist li.ok .c { background: linear-gradient(180deg, #00c950 0%, #00a63e 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), inset 0 0 0 1px #00c950; }
+.checklist .c svg { width: 12px; height: 12px; stroke-width: 2.2; }
+.checklist li.ok .c { background: var(--grad-primary); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), inset 0 0 0 1px var(--accent); color: #fff; }
+.checklist li.ok .c { background: linear-gradient(180deg, #00c950 0%, #00a63e 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), inset 0 0 0 1px #00c950; }
 
 /* compact sources */
 .sources { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
@@ -365,7 +353,6 @@ input[type=range] { flex: 1; accent-color: var(--accent); }
 
 /* type roles */
 .stage-head h3, .sum-card h3, .q-title, .src b, .vid-name input, .drop b, .row-setting b, .advanced summary { font-size: var(--fs-body); }
-.step { font-size: var(--fs-body); }
 .checklist li, .cost-row, .vid-main small, .drop small, .row-setting small, .aside-note, .redir-head, .link-item .top b { font-size: var(--fs-cap); line-height: var(--lh-cap); }
 .cost-total b, .collect-head h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
 .cost-total b { font-size: var(--fs-body); line-height: var(--lh-body); }
@@ -693,3 +680,41 @@ textarea.grow { display: block; width: 100%; height: auto; min-height: 36px; pad
   .pv-imgs { grid-template-columns: repeat(min(2, var(--cols)), minmax(0, 1fr)); }
   .pv-img img { height: 104px; }
 }
+
+/* ---------- outline: blocks of the study on the left ---------- */
+.setup { grid-template-columns: 220px minmax(0, 1fr) 300px; }
+@media (max-width: 1180px) { .setup { grid-template-columns: minmax(0, 1fr) 280px; } }
+@media (max-width: 880px) { .setup { grid-template-columns: minmax(0, 1fr); } }
+.steps { max-height: calc(100vh - 96px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; gap: 8px; margin: 0 -4px; padding: 4px; }
+.ol, .ol-qs { list-style: none; margin: 0; padding: 0; }
+.ol { display: grid; gap: 20px; }
+.ol-step, .ol-q { position: relative; min-width: 0; }
+.ol-go { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font-weight: 500; text-align: left; cursor: pointer; }
+.ol-go > svg { flex: none; width: 16px; height: 16px; }
+.ol-go > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ol-q .ol-go { min-height: 30px; padding: 5px 8px 5px 32px; color: var(--muted); font-weight: 400; }
+.ol-go.none { color: var(--muted); font-weight: 400; }
+.ol-go[aria-current] { background: var(--surface); color: var(--ink); }
+.ol-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+.steps .grip { position: absolute; z-index: 1; top: 8px; left: 8px; margin: 0; padding: 0; opacity: 0; }
+.steps .ol-q .grip { top: 7px; }
+.ol-ins { position: absolute; z-index: 1; top: -18px; left: 0; right: 0; display: flex; align-items: center; gap: 8px; width: 100%; height: 16px; padding: 0 8px; border: 0; background: none; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity 120ms ease; }
+.ol-ins::before, .ol-ins::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }
+.ol-ins svg { flex: none; width: 14px; height: 14px; }
+.ol-ins:focus-visible { opacity: 1; }
+.ol-add { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); text-align: left; cursor: pointer; }
+.ol-add svg { width: 16px; height: 16px; }
+@media (hover: hover) {
+  .ol-go:hover, .ol-add:hover { background: var(--surface); color: var(--ink); }
+  .ol-ins:hover { opacity: 1; }
+  .ol-q:hover > .grip, .ol-step.mv > .grip:hover, .ol-step.mv:has(> .ol-go:hover) > .grip { opacity: 1; }
+  .ol-step.mv:has(> .ol-go:hover) > .ol-go > svg, .ol-step.mv:has(> .grip:hover) > .ol-go > svg { opacity: 0; } /* the grip takes the place of the icon */
+}
+.steps .grip:hover { background: none; }
+.sorting > .ol-step, .sorting > .ol-q { transition: transform 200ms var(--ease-out); }
+.sorting > .dragging:is(.ol-step, .ol-q) { transition: none; z-index: 2; border-radius: 8px; background: var(--tile); box-shadow: var(--shadow-pop); cursor: grabbing; }
+.sorting > .dragging > .grip { opacity: 1; }
+.sorting > .ol-step.dragging > .ol-go > svg { opacity: 0; }
+.sorting .ol-ins { display: none; }
+#addMenu { position: absolute; width: 180px; }
+#path > .stage, .q { scroll-margin-top: 80px; }
