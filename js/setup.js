@@ -2,22 +2,24 @@
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const BALANCE = 1250;
-  const VIDEO_TYPES = ['Рекламное видео', 'Аниматик', 'Видеобаннер (интернет)', 'Видеобаннер (наружная реклама)', 'Наружная реклама в динамике', 'Другое'];
+  const VIDEO_TYPES = ['Рекламное видео', 'Аниматик', 'Другое'];
   const FILE_POOL = [
     { file: 'sber_ldsp_30s_A.mp4', name: 'Версия А', dur: 30, v: 'a' },
     { file: 'sber_ldsp_30s_B.mp4', name: 'Версия Б', dur: 30, v: 'b' },
     { file: 'sber_ldsp_15s_cutdown.mp4', name: 'Сокращённая 15 с', dur: 15, v: 'a' },
   ];
+  const TYPED_NUMBER = false; // answer by typing a number: built, hidden for now
   const Q_TYPES = {
     single: { label: 'Один вариант', icon: 'radio', color: 'c-sky', hint: 'Выбор одного ответа' },
     multi: { label: 'Несколько вариантов', icon: 'checks', color: 'c-violet', hint: 'Можно отметить несколько' },
-    scale: { label: 'Шкала', icon: 'scale', color: 'c-amber', hint: 'Оценка по шкале или числом' },
+    scale: { label: 'Шкала', icon: 'scale', color: 'c-amber', hint: TYPED_NUMBER ? 'Оценка по шкале или числом' : 'Оценка по шкале' },
     open: { label: 'Открытый вопрос', icon: 'text', color: 'c-teal', hint: 'Ответ своими словами' },
   };
   const TEMPLATES = {
-    gender: { type: 'single', text: 'Ваш пол', icon: 'user', options: ['Мужской', 'Женский'] },
-    age: { type: 'single', text: 'Сколько вам лет?', icon: 'cake', options: ['До 18', '18–24', '25–34', '35–44', '45–55', 'Старше 55'], screen: [0, 5] },
-    city: { type: 'single', text: 'В каком городе вы живёте?', icon: 'pin', options: ['Москва', 'Санкт-Петербург', 'Город-миллионник', 'Другой город'] },
+    gender: { label: 'Пол', type: 'single', text: 'Ваш пол', icon: 'user', options: ['Мужской', 'Женский'] },
+    age: { label: 'Возраст', type: 'single', text: 'Сколько вам лет?', icon: 'cake', options: ['До 18', '18–24', '25–34', '35–44', '45–55', 'Старше 55'], screen: [0, 5] },
+    city: { label: 'География', type: 'single', text: 'Укажите, пожалуйста, где вы проживаете?', icon: 'pin', options: ['Москва', 'Санкт-Петербург', 'Город с населением более 1 млн человек', 'Город с населением от 500 тыс. до 1 млн человек', 'Город с населением от 100 до 500 тыс. человек', 'Город с населением до 100 тыс. человек', 'Сельский населённый пункт'] },
+    income: { label: 'Доход', type: 'single', text: 'Как бы вы охарактеризовали уровень ваших доходов?', icon: 'coin', options: ['Не хватает денег даже на еду', 'Хватает на еду, но покупка одежды проблематична', 'Денег хватает на еду, одежду и мелкую бытовую технику, но покупка товаров длительного пользования затруднительна', 'Могу позволить себе товары длительного пользования, но покупка новой машины пока невозможна', 'Могу позволить себе практически всё, кроме покупки квартиры или дачи', 'Могу позволить себе всё, в том числе покупку квартиры или дачи'], screen: [0, 1] },
   };
   const SOURCES = [
     { id: 'own', name: 'Своя ссылка', sub: 'Ваша аудитория', tile: ['#dbeafe', '#2b7fff'], mark: 'link', panel: false },
@@ -36,13 +38,12 @@
   const LEN_STEPS = [0, 10, 20, 30, 50, 80, 100, 150, 200, 300, 500];
   // spaces and runs of one character ("ааааа") do not help to reach the minimum
   const answerLen = (t) => t.trim().replace(/\s+/g, ' ').replace(/(.)\1{2,}/gu, '$1').length;
-  const lenHint = (min, text, en) => {
+  const lenHint = (min, text) => {
     const left = min - answerLen(text);
     if (left <= 0) return '';
-    if (en) return text.trim() ? `${left} more characters` : `At least ${min} characters`;
     return text.trim() ? `Ещё ${left} ${SM.plural(left, 'символ', 'символа', 'символов')}` : `Не короче ${min} ${SM.plural(min, 'символа', 'символов', 'символов')}`;
   };
-  const openAnswer = (min, en) => `<div class="pv-open"><textarea class="textarea" rows="3" data-min="${min}" placeholder="${en ? 'Your answer' : 'Ваш ответ'}" aria-label="${en ? 'Your answer' : 'Ваш ответ'}"></textarea>${min ? `<small aria-live="polite">${lenHint(min, '', en)}</small>` : ''}</div>`;
+  const openAnswer = (min) => `<div class="pv-open"><textarea class="textarea" rows="3" data-min="${min}" placeholder="Ваш ответ" aria-label="Ваш ответ"></textarea>${min ? `<small aria-live="polite">${lenHint(min, '')}</small>` : ''}</div>`;
   const openHTML = (x) => `<div class="scale-set">
       <div class="len-field">${stepper(x, 'minLen', 'Минимум символов')}<span class="hint" data-len-note>${lenNote(x)}</span></div>
       <div class="scale-demo"><span class="hint">Так увидит респондент</span><div inert>${openAnswer(x.minLen)}</div></div>
@@ -91,9 +92,9 @@
     <input data-scale="${k}" value="${num(s[k])}" inputmode="decimal" aria-label="${label}">
     <button type="button" data-nudge="${k}" data-d="1" aria-label="${label}: больше">${SM.icon('plus')}</button></div></div>`;
   const scaleHTML = (s) => `<div class="scale-set">
-      <div class="seg" role="group" aria-label="Как отвечать">
+      ${TYPED_NUMBER ? `<div class="seg" role="group" aria-label="Как отвечать">
         <button type="button" data-smode="points" aria-pressed="${s.mode === 'points'}">Шкала</button>
-        <button type="button" data-smode="number" aria-pressed="${s.mode === 'number'}">Ввод числа</button></div>
+        <button type="button" data-smode="number" aria-pressed="${s.mode === 'number'}">Ввод числа</button></div>` : ''}
       <div class="scale-fields">${s.mode === 'points'
         ? stepper(s, 'min', 'Начало') + stepper(s, 'count', 'Делений') + stepper(s, 'step', 'Шаг')
         : stepper(s, 'min', 'От') + stepper(s, 'max', 'До') + stepper(s, 'step', 'Шаг')}</div>
@@ -109,7 +110,7 @@
   });
 
   const state = {
-    name: '', lang: 'RU', videos: [], threshold: 25, shuffle: true,
+    name: '', videos: [], threshold: 25, shuffle: true,
     screener: [q(TEMPLATES.gender, 'gender'), q(TEMPLATES.age, 'age')],
     /* ordered, movable part of the path. video: { vid, qs } · survey: { name, qs } */
     steps: [{ id: uid++, kind: 'survey', name: 'Опрос', qs: [{ id: uid++, type: 'scale', text: 'Насколько вам понравилось видео?', options: [], scale: { ...newScale(), from: 'Совсем не понравилось', to: 'Очень понравилось' } }] }],
@@ -140,12 +141,6 @@
     state.name = nameEl.value.trim();
     nameEl.classList.remove('invalid');
     $('#crumbName').textContent = state.name || 'Новое исследование';
-    touch();
-  });
-  $('#lang').addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    state.lang = b.dataset.v;
-    $('#lang').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b));
     touch();
   });
 
@@ -242,6 +237,36 @@
   $('#threshold').addEventListener('input', (e) => { state.threshold = +e.target.value; touch(); });
   $('#shuffle').addEventListener('change', (e) => { state.shuffle = e.target.checked; renderPath(); touch(); });
 
+  /* ---------- a picture on a question or on a whole survey: owner.pic = { src, w, h } ---------- */
+  const picPicker = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true, id: 'picFile' });
+  document.body.append(picPicker);
+  let picOwner = null;
+  const picSelector = (o) => (o.kind ? `[data-sid="${o.id}"] .sc-head` : `[data-q="${o.id}"]`);
+  const picButton = (o) => { const t = o.pic ? 'Заменить изображение' : 'Добавить изображение'; return `<button class="btn btn-ghost btn-icon btn-sm pic-add" type="button" data-pic title="${t}" aria-label="${t}">${SM.icon('image')}</button>`; };
+  const picHTML = (o) => (o.pic ? `<div class="pic"><span class="thumb"><button type="button" data-pic title="Заменить изображение" aria-label="Заменить изображение"><img alt="" src="${o.pic.src}"></button><button class="pic-x" type="button" data-delpic title="Убрать изображение" aria-label="Убрать изображение">${SM.icon('x')}</button></span>${o.kind ? `<span class="hint">${o.qs.some((x) => x.pic) ? 'Видно на вопросах без своего изображения' : 'Видно на всех вопросах опроса'}</span>` : ''}</div>` : '');
+  function setPic(o, pic) {
+    o.pic = pic; renderPath(); touch();
+    $(`${picSelector(o)} .pic-add`)?.focus({ preventScroll: true });
+  }
+  picPicker.addEventListener('change', () => {
+    const file = picPicker.files[0], o = picOwner; if (!file || !o) return;
+    const again = { label: 'Другой файл', icon: 'alert', run: () => pickPic(o) };
+    if (file.size > 10 * 1024 * 1024) { SM.toast(`${esc(file.name)}: больше 10 МБ`, again); return; }
+    const src = URL.createObjectURL(file), img = new Image();
+    img.onload = () => setPic(o, { src, w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = () => { URL.revokeObjectURL(src); SM.toast(`${esc(file.name)}: не открывается, попробуйте JPG или PNG`, again); };
+    img.src = src;
+  });
+  const pickPic = (o) => { picOwner = o; picPicker.value = ''; picPicker.click(); };
+  function picClick(t) {
+    const del = t.closest('[data-delpic]'); if (!del && !t.closest('[data-pic]')) return false;
+    const o = findQ(t).item || state.steps.find((x) => x.id == t.closest('[data-sid]').dataset.sid);
+    if (!del) { pickPic(o); return true; }
+    const was = o.pic; setPic(o, null);
+    SM.toast('Изображение убрано', { label: 'Вернуть', run: () => setPic(o, was) });
+    return true;
+  }
+
   function removeStep(st) {
     const before = { steps: [...state.steps], videos: [...state.videos] };
     state.steps = state.steps.filter((x) => x !== st);
@@ -261,6 +286,7 @@
     const screens = item.options.filter((o) => o.rule === 'screen').length;
     const tags = [
       `<span class="badge badge-muted" data-type-tag>${typeTag(item)}</span>`,
+      item.pic ? `<span class="q-pic" role="img" aria-label="Есть изображение" title="Есть изображение">${SM.icon('image')}</span>` : '',
       screens ? `<span class="badge c-red">Отсев: ${screens}</span>` : '',
     ].join('');
     const hasOpts = item.type === 'single' || item.type === 'multi';
@@ -273,21 +299,23 @@
         <span class="q-tags">${tags}</span>
       </div>
       <div class="q-edit on-tile">
-        <input class="input" data-k="text" value="${esc(item.text)}" placeholder="Текст вопроса" aria-label="Текст вопроса">
-        ${hasOpts ? `<div class="opts">${item.options.map((o, i) => `
+        <div class="q-text"><textarea class="input grow" rows="1" data-k="text" placeholder="Текст вопроса" aria-label="Текст вопроса">${esc(item.text)}</textarea>${picButton(item)}</div>
+        ${picHTML(item)}
+        ${hasOpts ? `<div class="opts ${item.quota ? (QUOTA_COLUMN ? 'with-quota' : 'in-slot') : ''}">${item.options.map((o, i) => `
           <div class="opt">
             <span class="mark ${item.type === 'multi' ? 'sq' : ''}"></span>
-            <input class="input" data-opt="${i}" value="${esc(o.t)}" aria-label="Вариант ${i + 1}">
-            ${group === 'screener' ? `<select class="select opt-rule ${o.rule === 'screen' ? 'screen' : ''}" data-rule="${i}" aria-label="Что делать при этом ответе">
+            <textarea class="input grow" rows="1" data-opt="${i}" aria-label="Вариант ${i + 1}">${esc(o.t)}</textarea>
+            ${group === 'screener' && !(item.quota && !QUOTA_COLUMN && o.rule !== 'screen') ? `<select class="select opt-rule ${o.rule === 'screen' ? 'screen' : ''}" data-rule="${i}" aria-label="Что делать при этом ответе">
               <option value="pass" ${o.rule === 'pass' ? 'selected' : ''}>Продолжить</option>
               <option value="screen" ${o.rule === 'screen' ? 'selected' : ''}>Отсеять</option></select>` : ''}
+            ${item.quota && (QUOTA_COLUMN || o.rule !== 'screen') ? `<span class="opt-quota" data-cell="${o.id}">${quotaCell(item, o)}</span>` : ''}
             <button class="btn btn-ghost btn-icon btn-sm" data-delopt="${i}" aria-label="Удалить вариант">${SM.icon('x')}</button>
           </div>`).join('')}
-          <div class="opts-add"><button class="chip-btn" data-addopt>${SM.icon('plus')}Вариант</button>
-          <button class="chip-btn" data-paste>${SM.icon('list')}Вставить списком</button></div></div>` : item.type === 'scale' ? scaleHTML(item.scale) : item.type === 'open' ? openHTML(item) : ''}
-        ${item.cond ? condHTML(item) : ''}${item.quota ? quotaHTML(item) : ''}
+          <div class="opts-add"><button class="chip-btn" data-addopt>${SM.icon('plus')}Вариант</button>${quotaSwitch(item)}</div>
+          ${item.quota ? `<p class="hint quota-note" data-quota-note ${quotaNote(item) ? '' : 'hidden'}>${quotaNote(item)}</p>` : ''}</div>` : item.type === 'scale' ? scaleHTML(item.scale) : item.type === 'open' ? openHTML(item) : ''}
+        ${item.cond ? condHTML(item) : ''}
         <div class="q-foot">
-          ${condButton(item)}${quotaButton(item)}
+          ${condButton(item)}
           <span class="spacer"></span>
           <button class="btn btn-ghost btn-sm" data-delq>${SM.icon('trash')}Удалить</button>
           <button class="btn btn-sm" data-doneq>Готово</button>
@@ -308,9 +336,9 @@
     return `<li class="stage step-mv" data-sid="${st.id}">
       <span class="ico">${SM.icon(v ? 'film' : 'text')}</span>
       <div class="step-card on-tile">
-        <div class="sc-head">${grip('Переместить шаг')}${head}
+        <div class="sc-head">${grip('Переместить шаг')}${head}${v ? '' : picButton(st)}
           <button class="btn btn-ghost btn-icon btn-sm" data-delstep aria-label="${v ? 'Удалить видео' : 'Удалить опрос'}">${SM.icon('trash')}</button></div>
-        <div class="sc-body">${condTile(st)}${qList(st.qs, st.id)}
+        <div class="sc-body">${picHTML(st)}${condTile(st)}${qList(st.qs, st.id)}
           <div class="sc-add"><button class="chip-btn" data-lib="${st.id}">${SM.icon('plus')}${v ? 'Вопрос к видео' : 'Вопрос'}</button>${condButton(st)}</div></div>
       </div>
     </li>`;
@@ -497,9 +525,15 @@
   /* ---------- quotas: how many people of each group to collect ----------
      item.quota = { auto: true } splits evenly and follows the options;
      after the first manual edit it is { auto: false, pct: { option id: percent } } */
+  // two layouts to compare: the share replaces "Продолжить" in its place (default),
+  // or stands in a column of its own next to it: setup.html?quota=column
+  const QUOTA_COLUMN = new URLSearchParams(location.search).get('quota') === 'column';
   const canQuota = (x) => x.type === 'single';
+  // a new answer gets its share at once, before it is named
+  const quotaPicks = (x) => x.options.filter((o) => o.rule !== 'screen');
+  const groupName = (o) => o.t.trim() || 'Без названия';
   function quotaShares(x) {
-    const picks = picksOf(x), n = picks.length;
+    const picks = quotaPicks(x), n = picks.length;
     return picks.map((o, i) => ({ o, pct: x.quota.auto ? Math.floor(100 / n) + (i < 100 % n ? 1 : 0) : x.quota.pct[o.id] || 0 }));
   }
   const quotaSum = (x) => quotaShares(x).reduce((a, g) => a + g.pct, 0);
@@ -515,7 +549,7 @@
   const stepOf = (x) => state.steps.find((st) => st.qs.includes(x));
   function quotaIssue(x) {
     if (!x.quota) return '';
-    if (picksOf(x).length < 2) return 'Нужны хотя бы два варианта, которые проходят дальше';
+    if (quotaPicks(x).length < 2) return 'Нужны хотя бы два варианта, которые проходят дальше';
     if (x.cond || stepOf(x)?.cond) return 'Из-за условия вопрос увидят не все, и квоты не наберутся. Уберите условие или квоты';
     if (quotaShares(x).some((g) => g.pct < 1)) return 'Задайте долю каждой группе. Лишнюю можно отсеять в скринере';
     const d = 100 - quotaSum(x);
@@ -524,30 +558,29 @@
   // the person has already been recorded by then, so the limit is better placed in the screener
   const quotaLate = (x) => { const st = stepOf(x); return !!st && state.steps.slice(0, state.steps.indexOf(st) + 1).some((k) => k.kind === 'video'); };
   const people = (n) => `${SM.fmt(n)} ${SM.plural(n, 'человек', 'человека', 'человек')}`;
-  const quotaText = (x) => (x.quota.auto ? `поровну, ${picksOf(x).length} ${SM.plural(picksOf(x).length, 'группа', 'группы', 'групп')}` : quotaShares(x).map((g) => `${g.o.t.trim()} — ${g.pct}%`).join(', '));
+  const quotaText = (x) => (x.quota.auto ? `поровну, ${quotaPicks(x).length} ${SM.plural(quotaPicks(x).length, 'группа', 'группы', 'групп')}` : quotaShares(x).map((g) => `${groupName(g.o)} — ${g.pct}%`).join(', '));
   const quotaLine = (x) => {
     const t = x.quota && !quotaIssue(x) ? `Квоты: ${quotaText(x)}` : '';
     return `<small class="cond-line quota-line" title="${esc(t)}" ${t ? '' : 'hidden'}>${SM.icon('users')}<span>${esc(t)}</span></small>`;
   };
-  const quotaButton = (x) => (canQuota(x) && !x.quota ? `<button class="chip-btn" type="button" data-addquota>${SM.icon('users')}Квоты</button>` : '');
   const quotaNote = (x) => quotaIssue(x) || (quotaLate(x) ? 'Лимит сработает уже после видео. Если можно, задайте этот вопрос в скринере' : '');
-  const quotaHTML = (x) => `<div class="quota">
-      <div class="cond-head">${SM.icon('users')}<b>Квоты</b><button class="btn btn-ghost btn-sm" type="button" data-even ${x.quota.auto ? 'hidden' : ''}>Поровну</button><button class="btn btn-ghost btn-sm" type="button" data-delquota>Убрать</button></div>
-      ${quotaPeople(x).map((g) => `<label class="quota-row"><span class="quota-l">${esc(g.o.t)}</span><span class="num-wrap"><input class="input num" data-pct="${g.o.id}" inputmode="numeric" maxlength="3" value="${g.pct}" aria-label="${esc(g.o.t)}, процент"><i>%</i></span><span class="quota-n">${people(g.n)}</span></label>`).join('')}
-      <p class="hint" data-quota-note ${quotaNote(x) ? '' : 'hidden'}>${quotaNote(x)}</p>
-    </div>`;
+  // a quota sits in the row of its answer: "Продолжить" is followed by how many to take, "Отсеять" has nothing to count
+  const quotaSwitch = (x) => (canQuota(x) ? `<span class="quota-set"><button class="btn btn-ghost btn-sm" type="button" data-even ${x.quota && !x.quota.auto ? '' : 'hidden'}>Поровну</button><label class="quota-switch">Квоты<span class="switch"><input type="checkbox" role="switch" data-quota ${x.quota ? 'checked' : ''}><span></span></span></label></span>` : '');
+  function quotaCell(x, o) {
+    const g = quotaPeople(x).find((k) => k.o === o); if (!g) return '';
+    return `<span class="num-wrap"><input class="input num" data-pct="${o.id}" inputmode="numeric" maxlength="3" value="${g.pct}" aria-label="${esc(groupName(o))}: квота, процент"><i>%</i></span><span class="quota-n">${SM.fmt(g.n)} чел.</span>`;
+  }
   // typing keeps focus: numbers around the field change in place
   function refreshQuota(x) {
-    const box = $(`[data-q="${x.id}"] .quota`); if (!box) return;
-    const ids = quotaShares(x).map((g) => g.o.id).join(), shown = [...box.querySelectorAll('[data-pct]')].map((i) => i.dataset.pct).join();
-    if (ids !== shown) { box.outerHTML = quotaHTML(x); return; }
-    quotaPeople(x).forEach((g) => {
-      const i = box.querySelector(`[data-pct="${g.o.id}"]`), row = i.closest('.quota-row');
+    const li = $(`[data-q="${x.id}"]`), groups = quotaPeople(x);
+    li.querySelectorAll('[data-cell]').forEach((cell) => {
+      const g = groups.find((k) => k.o.id === +cell.dataset.cell), i = cell.querySelector('[data-pct]');
+      if (!g || !i) { cell.innerHTML = g ? quotaCell(x, g.o) : ''; return; }
       if (document.activeElement !== i) i.value = g.pct;
-      row.querySelector('.quota-l').textContent = g.o.t; row.querySelector('.quota-n').textContent = people(g.n);
+      cell.querySelector('.quota-n').textContent = `${SM.fmt(g.n)} чел.`;
     });
-    box.querySelector('[data-even]').hidden = !!x.quota.auto;
-    const note = box.querySelector('[data-quota-note]'); note.textContent = quotaNote(x); note.hidden = !note.textContent;
+    li.querySelector('[data-even]').hidden = !!x.quota.auto;
+    const note = li.querySelector('[data-quota-note]'); note.textContent = quotaNote(x); note.hidden = !note.textContent;
   }
   function setPct(x, id, raw) {
     if (x.quota.auto) x.quota = { auto: false, pct: Object.fromEntries(quotaShares(x).map((g) => [g.o.id, g.pct])) };
@@ -555,28 +588,23 @@
     touch();
   }
   const scrollTo = (el) => el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  function openQuota(x) {
-    x.quota ||= { auto: true }; state.openQ = x.id; renderPath(); touch();
-    const box = $(`[data-q="${x.id}"] .quota`);
-    scrollTo(box); (box.querySelector('[data-pct]') || box.querySelector('[data-delquota]')).focus({ preventScroll: true });
+  // shares typed by hand survive switching off and on again
+  function setQuota(x, on) {
+    if (on) x.quota ||= x.quotaKept || { auto: true };
+    else { x.quotaKept = x.quota; x.quota = null; }
+    renderPath(); touch();
   }
-  function quotaClick(t) {
-    if (!t.closest('.quota, [data-addquota]')) return false;
-    const x = findQ(t).item;
-    if (t.closest('[data-addquota]')) openQuota(x);
-    else if (t.closest('[data-even]')) { x.quota = { auto: true }; touch(); $(`[data-q="${x.id}"] [data-pct]`)?.focus({ preventScroll: true }); }
-    else if (t.closest('[data-delquota]')) {
-      const was = x.quota; x.quota = null; renderPath(); touch();
-      if (!was.auto) SM.toast('Квоты убраны', { label: 'Вернуть', run: () => { x.quota = was; renderPath(); touch(); } });
-    }
-    return true;
+  function openQuota(x) {
+    state.openQ = x.id; setQuota(x, true);
+    const li = $(`[data-q="${x.id}"]`);
+    scrollTo(li.querySelector('.opts')); (li.querySelector('[data-pct]') || li.querySelector('[data-quota]')).focus({ preventScroll: true });
   }
   // the overview lives with the audience; every row leads to its question
   function renderQuotas() {
     const all = allQs().filter(canQuota), on = all.filter((x) => x.quota), off = state.screener.filter((x) => canQuota(x) && !x.quota && x.text.trim() && picksOf(x).length > 1);
     const name = (x) => esc(x.text.trim()) || 'Новый вопрос';
     const html = `<div class="quotas-head"><b>Квоты</b><small>${on.length ? 'Когда группа набрана, новых людей в неё не берём' : 'Сколько людей каждой группы собрать. Без квот берём всех подряд'}</small></div>
-      ${on.map((x) => `<button class="quotas-row" type="button" data-goquota="${x.id}"><span class="quotas-q">${name(x)}</span>${quotaIssue(x) ? chipHTML('Проверьте квоты') : `<span class="quotas-g">${quotaPeople(x).map((g) => `<span>${esc(g.o.t)} <b>${SM.fmt(g.n)}</b></span>`).join('')}</span>`}</button>`).join('')}
+      ${on.map((x) => `<button class="quotas-row" type="button" data-goquota="${x.id}"><span class="quotas-q">${name(x)}</span>${quotaIssue(x) ? chipHTML('Проверьте квоты') : `<span class="quotas-g">${quotaPeople(x).map((g) => `<span>${esc(groupName(g.o))} <b>${SM.fmt(g.n)}</b></span>`).join('')}</span>`}</button>`).join('')}
       ${off.length ? `<div class="quotas-add">${off.map((x) => `<button class="chip-btn" type="button" data-goquota="${x.id}">${SM.icon('plus')}<span>${name(x)}</span></button>`).join('')}</div>` : ''}`;
     const box = $('#quotas'); if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
   }
@@ -628,7 +656,7 @@
     const emptyHead = (head, on) => {
       const old = head.querySelector(':scope > [data-todo]');
       if (!on) old?.remove();
-      else if (!old) (head.querySelector('[data-delstep]') || head.lastElementChild).insertAdjacentHTML(head.matches('.sc-head') ? 'beforebegin' : 'afterend', chipHTML('Нет вопросов'));
+      else if (!old) (head.querySelector('[data-pic], [data-delstep]') || head.lastElementChild).insertAdjacentHTML(head.matches('.sc-head') ? 'beforebegin' : 'afterend', chipHTML('Нет вопросов'));
     };
     emptyHead($('#path .stage-head'), !state.screener.length);
     state.steps.forEach((st) => { const h = $(`[data-sid="${st.id}"] .sc-head`); if (h) emptyHead(h, st.kind === 'survey' && !st.qs.length); });
@@ -645,7 +673,7 @@
     const box = first.cond ? $(`[data-sid="${first.cond.id}"] .cond-tile`) : first.q ? $(`[data-q="${first.q.id}"]`) : $(`[data-lib="${first.step}"]`);
     box.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     const badRule = (o) => { const i = Math.max(0, o.cond.rules.findIndex((r) => !ruleOk(sourceOf(o, r), r))); return box.querySelector(`[data-rule-i="${i}"] [data-cval], [data-rule-i="${i}"] [data-pick]`) || box.querySelector(`[data-rule-i="${i}"] [data-ref]`); };
-    (first.cond ? badRule(first.cond) : first.q && questionIssue(first.q).onlyCond ? badRule(first.q) : first.q && questionIssue(first.q).onlyQuota ? box.querySelector('[data-pct]') || box.querySelector('[data-delquota]') : first.q ? [...box.querySelectorAll('[data-k="text"], [data-opt]')].find((i) => !i.value.trim()) || box.querySelector('[data-rule]') || box.querySelector('[data-addopt]') : box)?.focus({ preventScroll: true });
+    (first.cond ? badRule(first.cond) : first.q && questionIssue(first.q).onlyCond ? badRule(first.q) : first.q && questionIssue(first.q).onlyQuota ? box.querySelector('[data-pct]') || box.querySelector('[data-quota]') : first.q ? [...box.querySelectorAll('[data-k="text"], [data-opt]')].find((i) => !i.value.trim()) || box.querySelector('[data-rule]') || box.querySelector('[data-addopt]') : box)?.focus({ preventScroll: true });
     return true;
   }
   $('#pathTodo').addEventListener('click', goToIssue);
@@ -667,7 +695,7 @@
         <div class="stage-head"><h3>Скринер</h3></div>
         ${qList(state.screener, 'screener')}
         <div class="add-row">
-          ${Object.entries(TEMPLATES).map(([k, t]) => `<button class="chip-btn ${usedTpl.has(k) ? 'dim' : ''}" data-tpl="${k}">${SM.icon(t.icon)}${t.text.replace('Ваш ', '').replace('Сколько вам лет?', 'Возраст').replace('В каком городе вы живёте?', 'Город').replace(/^./, (c) => c.toUpperCase())}</button>`).join('')}
+          ${Object.entries(TEMPLATES).map(([k, t]) => `<button class="chip-btn ${usedTpl.has(k) ? 'dim' : ''}" data-tpl="${k}">${SM.icon(t.icon)}${t.label}</button>`).join('')}
           <button class="chip-btn" data-lib="screener">${SM.icon('plus')}Свой вопрос</button>
         </div>
       </li>
@@ -714,6 +742,7 @@
     }
     if (t.closest('[data-lib]')) {
       const btn = t.closest('[data-lib]'); libTarget = btn.dataset.lib;
+      lib.querySelector('[data-type=open]').hidden = libTarget === 'screener'; // the screener sorts people by exact answers
       const r = btn.getBoundingClientRect();
       lib.style.top = `${r.bottom + window.scrollY + 6}px`; lib.style.left = `${Math.max(8, Math.min(r.left, document.documentElement.clientWidth - lib.offsetWidth - 8))}px`;
       lib.style.setProperty('--origin', 'top left');
@@ -726,7 +755,7 @@
       $(`[data-sid="${st.id}"] [data-lib]`).focus(); return;
     }
     if (t.closest('[data-delstep]')) { removeStep(state.steps.find((x) => x.id == t.closest('[data-sid]').dataset.sid)); return; }
-    if (condClick(t) || quotaClick(t)) return;
+    if (picClick(t) || condClick(t)) return;
     const { arr, item } = findQ(t);
     if (!item) return;
     if (t.closest('.q-row')) { state.openQ = state.openQ === item.id ? null : item.id; renderPath(); focusOpen(); return; }
@@ -746,14 +775,12 @@
       if (item.text.trim()) SM.toast('Вопрос удалён', { label: 'Вернуть', run: () => { arr.splice(at, 0, item); renderPath(); touch(); } });
       return;
     }
+    if (t.closest('[data-even]')) { item.quota = { auto: true }; touch(); $(`[data-q="${item.id}"] [data-pct]`)?.focus({ preventScroll: true }); return; }
     if (t.closest('[data-addopt]')) { item.options.push(newOpt()); renderPath(); focusLastOpt(); touch(); return; }
     if (t.closest('[data-delopt]')) { item.options.splice(+t.closest('[data-delopt]').dataset.delopt, 1); renderPath(); touch(); return; }
-    if (t.closest('[data-paste]')) {
-      const txt = prompt('Вставьте варианты, каждый с новой строки:', 'Ежедневно\nНесколько раз в неделю\nРеже\nНе пользуюсь');
-      if (txt) { item.options.push(...txt.split('\n').map((s) => s.trim()).filter(Boolean).map(newOpt)); renderPath(); touch(); }
-    }
   });
   $('#path').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('.grow')) { e.preventDefault(); return; } // wraps, but stays one line of text
     const k = e.target.dataset.scale;
     if (k && ['Enter', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
       e.preventDefault();
@@ -770,6 +797,7 @@
     if ('sname' in e.target.dataset) { state.steps.find((x) => x.id == e.target.closest('[data-sid]').dataset.sid).name = e.target.value; touch(); return; }
     if (e.target.closest('.cond')) { if (e.target.matches('input')) condChange(e.target); return; }
     const { item, li } = findQ(e.target); if (!item) return;
+    if (e.target.matches('.grow') && e.target.value.includes('\n')) e.target.value = e.target.value.replace(/\s*\n\s*/g, ' ');
     if (e.target.dataset.pct) { setPct(item, e.target.dataset.pct, e.target.value); return; }
     if (e.target.dataset.k === 'text') { item.text = e.target.value; li.querySelector('.q-title').textContent = item.text || 'Новый вопрос'; }
     if (e.target.dataset.end) {
@@ -787,6 +815,7 @@
       refreshScale(item);
       return;
     }
+    if ('quota' in e.target.dataset) { setQuota(item, e.target.checked); $(`[data-q="${item.id}"] [data-quota]`).focus({ preventScroll: true }); return; }
     if (!e.target.dataset.rule) return;
     item.options[+e.target.dataset.rule].rule = e.target.value; renderPath(); touch();
   });
@@ -929,7 +958,7 @@
     $('#setupView').hidden = true; $('#collectView').hidden = false;
     $('#cTitle').textContent = state.name;
     const ready = state.videos.filter((v) => v.progress >= 1).length;
-    $('#cMeta').textContent = `${ready} видео · ${state.lang === 'RU' ? 'русский' : 'английский'} · в резерве ${SM.fmt(cost)} ${SM.plural(cost, 'сессия', 'сессии', 'сессий')}${state.videos.some((v) => v.src) ? ' · отчёт в демо будет на примере Сбера' : ''}`;
+    $('#cMeta').textContent = `${ready} видео · в резерве ${SM.fmt(cost)} ${SM.plural(cost, 'сессия', 'сессии', 'сессий')}${state.videos.some((v) => v.src) ? ' · отчёт в демо будет на примере Сбера' : ''}`;
     $('#pGoal').textContent = SM.fmt(state.n);
     window.scrollTo({ top: 0 });
     const slug = 'sm.pro/s/k7Qm2x';
@@ -1006,26 +1035,26 @@
   let pv = 0, pvTimer, pvRaf;
   const pvScreens = () => {
     const ready = state.videos.filter((v) => v.progress >= 1);
-    const en = state.lang === 'EN';
     const ask = (x, st) => {
       const opts = x.options.map((o) => `<label><input type="${x.type === 'multi' ? 'checkbox' : 'radio'}" name="pvq">${esc(o.t) || '—'}</label>`).join('');
       const body = x.type === 'scale' ? scaleAnswer(x.scale, 'pvq')
-        : x.type === 'open' ? openAnswer(x.minLen, en) : `<div class="pv-q">${opts}</div>`;
-      return { q: x, owners: [st, x].filter((o) => o?.cond), html: `<div class="pv-card"><h2>${esc(x.text) || 'Вопрос без текста'}</h2>${body}</div>` };
+        : x.type === 'open' ? openAnswer(x.minLen) : `<div class="pv-q">${opts}</div>`;
+      const pic = x.pic || st?.pic; // a question's own picture replaces the survey's
+      return { q: x, owners: [st, x].filter((o) => o?.cond), html: `<div class="pv-card"><h2>${esc(x.text) || 'Вопрос без текста'}</h2>${pic ? `<img class="pv-pic" alt="" src="${pic.src}" width="${pic.w}" height="${pic.h}">` : ''}${body}</div>` };
     };
     const watch = (v) => ({ kind: 'video', v: v?.v || 'a', html: `<div class="pv-card" style="width:100%"><div class="pv-video">${v?.src ? `<video id="pvFile" src="${v.src}" playsinline></video>` : '<canvas id="pvCanvas" width="1120" height="630"></canvas>'}</div><p>${v ? esc(v.name) : 'Видео не загружено, показываем пример'}</p></div>` });
     return [
-      { html: `<div class="pv-card"><span class="ico c-accent">${SM.icon('shield')}</span><h2>${en ? 'Hi! Thanks for joining' : 'Здравствуйте! Спасибо, что участвуете'}</h2><p>${en ? 'You will answer a couple of questions and watch a short video. We will use your camera to see reactions. The video is not stored.' : 'Ответьте на пару вопросов и посмотрите короткое видео. Камера нужна, чтобы увидеть реакцию. Запись лица не хранится.'}</p></div>` },
+      { html: `<div class="pv-card"><span class="ico c-accent">${SM.icon('shield')}</span><h2>Здравствуйте! Спасибо, что участвуете</h2><p>Ответьте на пару вопросов и посмотрите короткое видео. Камера нужна, чтобы увидеть реакцию. Запись лица не хранится.</p></div>` },
       ...state.screener.map((x) => ask(x)),
-      { kind: 'cam', html: `<div class="pv-card"><div class="cam" id="cam"><span class="face"></span><span class="oval"></span></div><h2>${en ? 'Fit your face in the oval' : 'Поместите лицо в овал'}</h2><p>${en ? 'Sit in good light, look at the screen.' : 'Сядьте к свету и смотрите в экран.'}</p></div>` },
-      { kind: 'calib', html: `<div class="pv-card" style="width:100%"><div class="calib"><i id="dot" style="left:10%;top:15%"></i></div><h2>${en ? 'Follow the dot' : 'Следите глазами за точкой'}</h2></div>` },
+      { kind: 'cam', html: `<div class="pv-card"><div class="cam" id="cam"><span class="face"></span><span class="oval"></span></div><h2>Поместите лицо в овал</h2><p>Сядьте к свету и смотрите в экран.</p></div>` },
+      { kind: 'calib', html: `<div class="pv-card" style="width:100%"><div class="calib"><i id="dot" style="left:10%;top:15%"></i></div><h2>Следите глазами за точкой</h2></div>` },
       ...(ready.length ? [] : [watch()]),
       ...state.steps.flatMap((st) => {
         const v = st.kind === 'video' && videoOf(st);
         const asks = st.qs.map((x) => ask(x, st));
         return v ? (v.progress >= 1 ? [{ ...watch(v), name: v.name, owners: st.cond ? [st] : [] }, ...asks] : []) : asks;
       }),
-      { html: `<div class="pv-card"><span class="ico c-green">${SM.icon('check')}</span><h2>${en ? 'Done, thank you!' : 'Готово, спасибо!'}</h2><p>${en ? 'You will be returned to the panel.' : 'Сейчас вернём вас на площадку.'}</p></div>` },
+      { html: `<div class="pv-card"><span class="ico c-green">${SM.icon('check')}</span><h2>Готово, спасибо!</h2><p>Сейчас вернём вас на площадку.</p></div>` },
     ];
   };
   // answers given in the preview drive the conditions, as they will for a respondent
@@ -1068,8 +1097,7 @@
     const screens = pvScreens();
     clearInterval(pvTimer); cancelAnimationFrame(pvRaf); $('#pvFile')?.pause();
     $('#pvSteps').innerHTML = screens.map((_, i) => `<span class="${i <= pv ? 'on' : ''}"></span>`).join('');
-    const en = state.lang === 'EN';
-    const cur = pvOut ? { html: `<div class="pv-card"><span class="ico">${SM.icon('door')}</span><h2>${en ? 'Thank you for your time' : 'Спасибо, что уделили время'}</h2><p>${en ? 'This study needs a different audience. You will be returned to the panel.' : 'Для этого исследования нужны другие участники. Сейчас вернём вас на площадку.'}</p></div>` } : screens[pv];
+    const cur = pvOut ? { html: `<div class="pv-card"><span class="ico">${SM.icon('door')}</span><h2>Спасибо, что уделили время</h2><p>Для этого исследования нужны другие участники. Сейчас вернём вас на площадку.</p></div>` } : screens[pv];
     $('#pvStage').innerHTML = cur.html;
     $('#pvNext').textContent = pvOut || pv === screens.length - 1 ? 'Закрыть' : 'Далее';
     if (cur.kind === 'cam') setTimeout(() => $('#cam')?.classList.add('ok'), 900);
@@ -1097,7 +1125,7 @@
     const ok = number ? !!number.value : text ? answerLen(text.value) >= Math.max(1, +text.dataset.min) : !picks.length || picks.some((i) => i.checked);
     if (ok) return true;
     if (text) text.classList.add('invalid');
-    pvSay(state.lang === 'EN' ? 'Please answer to continue' : 'Ответьте, чтобы продолжить', true);
+    pvSay('Ответьте, чтобы продолжить', true);
     (number || text || picks[0]).focus();
     return false;
   }
@@ -1108,7 +1136,7 @@
   $('#pvStage').addEventListener('input', (e) => {
     if ($('#pvNote').classList.contains('warn')) pvSay('');
     const o = e.target.closest('.pv-open textarea'), small = o?.nextElementSibling; if (!small) { o?.classList.remove('invalid'); return; }
-    small.textContent = lenHint(+o.dataset.min, o.value, state.lang === 'EN');
+    small.textContent = lenHint(+o.dataset.min, o.value);
     if (!small.textContent) o.classList.remove('invalid');
   });
   $('#pvClose').addEventListener('click', () => { $('#pvFile')?.pause(); dlg.close(); });
