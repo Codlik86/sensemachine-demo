@@ -12,6 +12,7 @@
   const Q_TYPES = {
     single: { label: 'Один вариант', icon: 'radio', color: 'c-sky', hint: 'Выбор одного ответа' },
     multi: { label: 'Несколько вариантов', icon: 'checks', color: 'c-violet', hint: 'Можно отметить несколько' },
+    images: { label: 'Выбор изображения', icon: 'images', color: 'c-rose', hint: 'Одно или несколько изображений' },
     scale: { label: 'Шкала', icon: 'scale', color: 'c-amber', hint: TYPED_NUMBER ? 'Оценка по шкале или числом' : 'Оценка по шкале' },
     open: { label: 'Открытый вопрос', icon: 'text', color: 'c-teal', hint: 'Ответ своими словами' },
   };
@@ -240,7 +241,22 @@
   /* ---------- a picture on a question or on a whole survey: owner.pic = { src, w, h } ---------- */
   const picPicker = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true, id: 'picFile' });
   document.body.append(picPicker);
-  let picOwner = null;
+  let picDone = null;
+  const pickPics = (many, done) => { picDone = done; picPicker.multiple = many; picPicker.value = ''; picPicker.click(); };
+  const readPic = (file) => new Promise((resolve, reject) => {
+    if (file.size > 10 * 1024 * 1024) { reject(new Error('больше 10 МБ')); return; }
+    const src = URL.createObjectURL(file), img = new Image();
+    img.onload = () => resolve({ src, w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = () => { URL.revokeObjectURL(src); reject(new Error('не открывается, попробуйте JPG или PNG')); };
+    img.src = src;
+  });
+  picPicker.addEventListener('change', async () => {
+    const done = picDone, many = picPicker.multiple, pics = [];
+    for (const file of [...picPicker.files]) {
+      try { pics.push(await readPic(file)); } catch (err) { SM.toast(`${esc(file.name)}: ${err.message}`, { label: 'Другой файл', icon: 'alert', run: () => pickPics(many, done) }); }
+    }
+    if (pics.length) done(pics);
+  });
   const picSelector = (o) => (o.kind ? `[data-sid="${o.id}"] .sc-head` : `[data-q="${o.id}"]`);
   const picButton = (o) => { const t = o.pic ? 'Заменить изображение' : 'Добавить изображение'; return `<button class="btn btn-ghost btn-icon btn-sm pic-add" type="button" data-pic title="${t}" aria-label="${t}">${SM.icon('image')}</button>`; };
   const picHTML = (o) => (o.pic ? `<div class="pic"><span class="thumb"><button type="button" data-pic title="Заменить изображение" aria-label="Заменить изображение"><img alt="" src="${o.pic.src}"></button><button class="pic-x" type="button" data-delpic title="Убрать изображение" aria-label="Убрать изображение">${SM.icon('x')}</button></span>${o.kind ? `<span class="hint">${o.qs.some((x) => x.pic) ? 'Видно на вопросах без своего изображения' : 'Видно на всех вопросах опроса'}</span>` : ''}</div>` : '');
@@ -248,16 +264,7 @@
     o.pic = pic; renderPath(); touch();
     $(`${picSelector(o)} .pic-add`)?.focus({ preventScroll: true });
   }
-  picPicker.addEventListener('change', () => {
-    const file = picPicker.files[0], o = picOwner; if (!file || !o) return;
-    const again = { label: 'Другой файл', icon: 'alert', run: () => pickPic(o) };
-    if (file.size > 10 * 1024 * 1024) { SM.toast(`${esc(file.name)}: больше 10 МБ`, again); return; }
-    const src = URL.createObjectURL(file), img = new Image();
-    img.onload = () => setPic(o, { src, w: img.naturalWidth, h: img.naturalHeight });
-    img.onerror = () => { URL.revokeObjectURL(src); SM.toast(`${esc(file.name)}: не открывается, попробуйте JPG или PNG`, again); };
-    img.src = src;
-  });
-  const pickPic = (o) => { picOwner = o; picPicker.value = ''; picPicker.click(); };
+  const pickPic = (o) => pickPics(false, ([pic]) => setPic(o, pic));
   function picClick(t) {
     const del = t.closest('[data-delpic]'); if (!del && !t.closest('[data-pic]')) return false;
     const o = findQ(t).item || state.steps.find((x) => x.id == t.closest('[data-sid]').dataset.sid);
@@ -279,7 +286,7 @@
   const seenQ = new Set(); let pathReady = false; setTimeout(() => { pathReady = true; }, 0);
   const grip = (label) => `<button class="grip" type="button" aria-label="${label}: стрелки вверх и вниз">${SM.icon('grip')}</button>`;
   const typeTag = (x) => (x.type === 'scale' ? `${x.scale.mode === 'points' ? 'Шкала' : 'Число'} ${scaleRange(x.scale)}` 
-    : x.type === 'open' && x.minLen ? `Открытый, от ${x.minLen} ${SM.plural(x.minLen, 'символа', 'символов', 'символов')}` : Q_TYPES[x.type].label);
+    : x.type === 'open' && x.minLen ? `Открытый, от ${x.minLen} ${SM.plural(x.minLen, 'символа', 'символов', 'символов')}` : x.type === 'images' && x.many ? 'Выбор изображений' : Q_TYPES[x.type].label);
   function qHTML(item, group) {
     const T = Q_TYPES[item.type];
     const icon = item.tpl ? TEMPLATES[item.tpl].icon : T.icon;
@@ -289,7 +296,7 @@
       item.pic ? `<span class="q-pic" role="img" aria-label="Есть изображение" title="Есть изображение">${SM.icon('image')}</span>` : '',
       screens ? `<span class="badge c-red">Отсев: ${screens}</span>` : '',
     ].join('');
-    const hasOpts = item.type === 'single' || item.type === 'multi';
+    const hasOpts = isChoice(item), imgs = item.type === 'images';
     const fresh = !seenQ.has(item.id); seenQ.add(item.id);
     return `<li class="q ${fresh && pathReady ? 'enter' : ''} ${state.openQ === item.id ? 'open' : ''}" data-q="${item.id}" data-g="${group}">
       <div class="q-row" tabindex="0" role="button" aria-expanded="${state.openQ === item.id}">
@@ -299,19 +306,20 @@
         <span class="q-tags">${tags}</span>
       </div>
       <div class="q-edit on-tile">
-        <div class="q-text"><textarea class="input grow" rows="1" data-k="text" placeholder="Текст вопроса" aria-label="Текст вопроса">${esc(item.text)}</textarea>${picButton(item)}</div>
+        <div class="q-text"><textarea class="input grow" rows="1" data-k="text" placeholder="Текст вопроса" aria-label="Текст вопроса">${esc(item.text)}</textarea>${imgs ? '' : picButton(item)}</div>
         ${picHTML(item)}
         ${hasOpts ? `<div class="opts ${item.quota ? (QUOTA_COLUMN ? 'with-quota' : 'in-slot') : ''}">${item.options.map((o, i) => `
-          <div class="opt">
-            <span class="mark ${item.type === 'multi' ? 'sq' : ''}"></span>
-            <textarea class="input grow" rows="1" data-opt="${i}" aria-label="Вариант ${i + 1}">${esc(o.t)}</textarea>
+          <div class="opt ${o.pic ? 'opt-img' : ''}">
+            <span class="mark ${isMulti(item) ? 'sq' : ''}"></span>
+            ${o.pic ? `<button class="opt-pic" type="button" data-optpic="${i}" title="Заменить изображение" aria-label="${esc(optName(item, o))}: заменить"><img alt="" src="${o.pic.src}"></button>` : ''}
+            <textarea class="input grow" rows="1" data-opt="${i}" ${o.pic ? 'placeholder="Подпись"' : o.none ? 'placeholder="Например, ничего из перечисленного"' : ''} aria-label="${o.pic ? `Подпись к изображению ${i + 1}` : `Вариант ${i + 1}`}">${esc(o.t)}</textarea>
             ${group === 'screener' && !(item.quota && !QUOTA_COLUMN && o.rule !== 'screen') ? `<select class="select opt-rule ${o.rule === 'screen' ? 'screen' : ''}" data-rule="${i}" aria-label="Что делать при этом ответе">
               <option value="pass" ${o.rule === 'pass' ? 'selected' : ''}>Продолжить</option>
               <option value="screen" ${o.rule === 'screen' ? 'selected' : ''}>Отсеять</option></select>` : ''}
             ${item.quota && (QUOTA_COLUMN || o.rule !== 'screen') ? `<span class="opt-quota" data-cell="${o.id}">${quotaCell(item, o)}</span>` : ''}
             <button class="btn btn-ghost btn-icon btn-sm" data-delopt="${i}" aria-label="Удалить вариант">${SM.icon('x')}</button>
           </div>`).join('')}
-          <div class="opts-add"><button class="chip-btn" data-addopt>${SM.icon('plus')}Вариант</button>${quotaSwitch(item)}</div>
+          <div class="opts-add">${imgs ? `<button class="chip-btn" type="button" data-addimg>${SM.icon('plus')}Изображения</button><button class="chip-btn" type="button" data-addtext>${SM.icon('plus')}Текстовый вариант</button><label class="quota-switch many">Несколько ответов<span class="switch"><input type="checkbox" role="switch" data-many ${item.many ? 'checked' : ''}><span></span></span></label>` : `<button class="chip-btn" data-addopt>${SM.icon('plus')}Вариант</button>${quotaSwitch(item)}`}</div>
           ${item.quota ? `<p class="hint quota-note" data-quota-note ${quotaNote(item) ? '' : 'hidden'}>${quotaNote(item)}</p>` : ''}</div>` : item.type === 'scale' ? scaleHTML(item.scale) : item.type === 'open' ? openHTML(item) : ''}
         ${item.cond ? condHTML(item) : ''}
         <div class="q-foot">
@@ -347,7 +355,10 @@
   /* ---------- conditions: "show this if…" on a question or on a whole step ----------
      owner.cond = { join: 'and' | 'or', rules: [{ ref: question id, op, val }] }
      val: option ids for a choice, a number for a scale, text for an open answer */
-  const isChoice = (x) => x.type === 'single' || x.type === 'multi';
+  const isChoice = (x) => ['single', 'multi', 'images'].includes(x.type);
+  const isMulti = (x) => x.type === 'multi' || (x.type === 'images' && !!x.many);
+  // an image needs no caption: without one it is known by its number
+  const optName = (x, o) => o.t.trim() || (o.pic ? `Изображение ${x.options.filter((k) => k.pic).indexOf(o) + 1}` : '');
   const OPS = {
     choice: { in: 'выбрано', out: 'не выбрано' },
     scale: { min: 'не меньше', max: 'не больше', eq: 'равно' },
@@ -377,7 +388,7 @@
   }
   const sourceOf = (owner, r) => sourcesFor(owner).flatMap((g) => g.qs).find((x) => x.id === r.ref);
   // a screened-out answer ends the study, so there is nothing to show after it
-  const picksOf = (x) => x.options.filter((o) => o.rule !== 'screen' && o.t.trim());
+  const picksOf = (x) => x.options.filter((o) => o.rule !== 'screen' && optName(x, o));
   function ruleOk(x, r) {
     if (!x) return false;
     if (isChoice(x)) return picksOf(x).some((o) => r.val.includes(o.id));
@@ -408,7 +419,12 @@
     return [...by].every(([x, fs]) => {
       if (isChoice(x)) {
         const banned = new Set(fs.filter((f) => f.op === 'out').flatMap((f) => f.val)), left = picksOf(x).map((o) => o.id).filter((id) => !banned.has(id)), need = fs.filter((f) => f.op === 'in');
-        return x.type === 'multi' ? left.length > 0 && need.every((f) => f.val.some((id) => left.includes(id))) : left.some((id) => need.every((f) => f.val.includes(id)));
+        // a text answer stands instead of an image ("none of these") and cannot be combined
+        if (isMulti(x)) {
+          const none = x.options.filter((o) => o.none).map((o) => o.id), rest = left.filter((id) => !none.includes(id));
+          return (rest.length > 0 && need.every((f) => f.val.some((id) => rest.includes(id)))) || left.some((id) => none.includes(id) && need.every((f) => f.val.includes(id)));
+        }
+        return left.some((id) => need.every((f) => f.val.includes(id)));
       }
       if (x.type === 'open') return !fs.some((a) => a.op === 'has' && fs.some((b) => b.op === 'no' && a.val.trim().toLowerCase().includes(b.val.trim().toLowerCase())));
       const s = x.scale, d = s.step, tries = s.mode === 'points' ? points(s) : [s.min, s.max, ...fs.flatMap((f) => [f.val, round(f.val - d), round(f.val + d)])].filter((v) => v >= s.min && v <= s.max);
@@ -436,7 +452,7 @@
 
   const ruleText = (owner, r) => {
     const x = sourceOf(owner, r), name = `«${x.text.trim() || 'Новый вопрос'}»`;
-    if (isChoice(x)) return `${name}: ${r.op === 'out' ? 'не ' : ''}${picksOf(x).filter((o) => r.val.includes(o.id)).map((o) => o.t.trim()).join(r.op === 'out' ? ', не ' : ' или ')}`;
+    if (isChoice(x)) return `${name}: ${r.op === 'out' ? 'не ' : ''}${picksOf(x).filter((o) => r.val.includes(o.id)).map((o) => optName(x, o)).join(r.op === 'out' ? ', не ' : ' или ')}`;
     return x.type === 'open' ? `${name} ${OPS.open[r.op]} «${r.val.trim()}»` : `${name}: ${r.op === 'eq' ? '' : `${OPS.scale[r.op]} `}${num(r.val)}`;
   };
   const condText = (owner) => (condBad(owner) ? '' : owner.cond.rules.map((r) => ruleText(owner, r)).join(owner.cond.join === 'and' ? ' и ' : ' или '));
@@ -453,7 +469,7 @@
     let value = '';
     if (x && isChoice(x)) {
       const picks = picksOf(x);
-      value = picks.length ? `<div class="picks" role="group" aria-label="Ответы">${picks.map((o) => `<button class="pick" type="button" data-pick="${o.id}" aria-pressed="${r.val.includes(o.id)}">${esc(o.t)}</button>`).join('')}</div>` : '<span class="hint">У вопроса пока нет вариантов</span>';
+      value = picks.length ? `<div class="picks" role="group" aria-label="Ответы">${picks.map((o) => `<button class="pick" type="button" data-pick="${o.id}" aria-pressed="${r.val.includes(o.id)}">${o.pic ? `<img alt="" src="${o.pic.src}">` : ''}${esc(optName(x, o))}</button>`).join('')}</div>` : '<span class="hint">У вопроса пока нет вариантов</span>';
     } else if (x?.type === 'open') value = `<input class="input" data-cval value="${esc(r.val)}" placeholder="Слово или фраза" aria-label="Слово или фраза">`;
     else if (x?.scale.mode === 'points') {
       const pts = points(x.scale);
@@ -615,8 +631,9 @@
   /* ---------- what is still empty ---------- */
   function questionIssue(x) {
     const noText = !x.text.trim();
-    const filled = x.options.filter((o) => o.t.trim()).length;
-    const badOpts = isChoice(x) && (filled < 2 || filled < x.options.length);
+    const filled = x.options.filter((o) => optName(x, o)).length;
+    const noPics = x.type === 'images' && !x.options.some((o) => o.pic);
+    const badOpts = isChoice(x) && (noPics || filled < 2 || filled < x.options.length);
     const badCond = condFail(x);
     const allOut = !x.cond && x.options.length > 0 && x.options.every((o) => o.rule === 'screen');
     const badQuota = !!quotaIssue(x);
@@ -624,7 +641,7 @@
     return {
       onlyCond: !noText && !badOpts && !allOut && badCond,
       onlyQuota: !noText && !badOpts && !allOut && !badCond,
-      chip: !noText && !badOpts ? (allOut ? 'Отсеивает всех' : badCond ? condChip(x) : 'Проверьте квоты') : noText && badOpts ? 'Не заполнен' : noText ? 'Нужен текст' : filled < 2 ? 'Нужны варианты' : 'Пустой вариант',
+      chip: !noText && !badOpts ? (allOut ? 'Отсеивает всех' : badCond ? condChip(x) : 'Проверьте квоты') : noText && badOpts ? 'Не заполнен' : noText ? 'Нужен текст' : noPics ? 'Нужны изображения' : filled < 2 && filled === x.options.length ? 'Нужны варианты' : filled < 2 && x.type !== 'images' ? 'Нужны варианты' : 'Пустой вариант',
     };
   }
   // in page order, so "go to the first one" goes from top to bottom
@@ -673,7 +690,7 @@
     const box = first.cond ? $(`[data-sid="${first.cond.id}"] .cond-tile`) : first.q ? $(`[data-q="${first.q.id}"]`) : $(`[data-lib="${first.step}"]`);
     box.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     const badRule = (o) => { const i = Math.max(0, o.cond.rules.findIndex((r) => !ruleOk(sourceOf(o, r), r))); return box.querySelector(`[data-rule-i="${i}"] [data-cval], [data-rule-i="${i}"] [data-pick]`) || box.querySelector(`[data-rule-i="${i}"] [data-ref]`); };
-    (first.cond ? badRule(first.cond) : first.q && questionIssue(first.q).onlyCond ? badRule(first.q) : first.q && questionIssue(first.q).onlyQuota ? box.querySelector('[data-pct]') || box.querySelector('[data-quota]') : first.q ? [...box.querySelectorAll('[data-k="text"], [data-opt]')].find((i) => !i.value.trim()) || box.querySelector('[data-rule]') || box.querySelector('[data-addopt]') : box)?.focus({ preventScroll: true });
+    (first.cond ? badRule(first.cond) : first.q && questionIssue(first.q).onlyCond ? badRule(first.q) : first.q && questionIssue(first.q).onlyQuota ? box.querySelector('[data-pct]') || box.querySelector('[data-quota]') : first.q ? [...box.querySelectorAll('[data-k="text"], .opt:not(.opt-img) [data-opt]')].find((i) => !i.value.trim()) || box.querySelector('[data-addimg]') || box.querySelector('[data-rule]') || box.querySelector('[data-addopt]') : box)?.focus({ preventScroll: true });
     return true;
   }
   $('#pathTodo').addEventListener('click', goToIssue);
@@ -695,7 +712,7 @@
         <div class="stage-head"><h3>Скринер</h3></div>
         ${qList(state.screener, 'screener')}
         <div class="add-row">
-          ${Object.entries(TEMPLATES).map(([k, t]) => `<button class="chip-btn ${usedTpl.has(k) ? 'dim' : ''}" data-tpl="${k}">${SM.icon(t.icon)}${t.label}</button>`).join('')}
+          ${Object.entries(TEMPLATES).map(([k, t]) => `<button class="chip-btn ${usedTpl.has(k) ? 'dim' : ''}" data-tpl="${k}" ${usedTpl.has(k) ? 'disabled title="Уже в скринере"' : ''}>${SM.icon(t.icon)}${t.label}</button>`).join('')}
           <button class="chip-btn" data-lib="screener">${SM.icon('plus')}Свой вопрос</button>
         </div>
       </li>
@@ -776,8 +793,23 @@
       return;
     }
     if (t.closest('[data-even]')) { item.quota = { auto: true }; touch(); $(`[data-q="${item.id}"] [data-pct]`)?.focus({ preventScroll: true }); return; }
+    if (t.closest('[data-addimg]')) {
+      pickPics(true, (pics) => {
+        const at = item.options.findIndex((o) => o.none); // text answers stay below the images
+        item.options.splice(at < 0 ? item.options.length : at, 0, ...pics.map((pic) => ({ ...newOpt(), pic })));
+        renderPath(); touch(); $(`[data-q="${item.id}"] [data-addimg]`)?.focus({ preventScroll: true });
+      });
+      return;
+    }
+    const op = t.closest('[data-optpic]');
+    if (op) { const o = item.options[+op.dataset.optpic]; pickPics(false, ([pic]) => { o.pic = pic; renderPath(); touch(); }); return; }
+    if (t.closest('[data-addtext]')) { item.options.push({ ...newOpt(), none: true }); renderPath(); focusLastOpt(); touch(); return; }
     if (t.closest('[data-addopt]')) { item.options.push(newOpt()); renderPath(); focusLastOpt(); touch(); return; }
-    if (t.closest('[data-delopt]')) { item.options.splice(+t.closest('[data-delopt]').dataset.delopt, 1); renderPath(); touch(); return; }
+    if (t.closest('[data-delopt]')) {
+      const at = +t.closest('[data-delopt]').dataset.delopt, [o] = item.options.splice(at, 1); renderPath(); touch();
+      if (o.pic) SM.toast('Изображение удалено', { label: 'Вернуть', run: () => { item.options.splice(at, 0, o); renderPath(); touch(); } });
+      return;
+    }
   });
   $('#path').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.matches('.grow')) { e.preventDefault(); return; } // wraps, but stays one line of text
@@ -815,6 +847,7 @@
       refreshScale(item);
       return;
     }
+    if ('many' in e.target.dataset) { item.many = e.target.checked; renderPath(); touch(); $(`[data-q="${item.id}"] [data-many]`).focus({ preventScroll: true }); return; }
     if ('quota' in e.target.dataset) { setQuota(item, e.target.checked); $(`[data-q="${item.id}"] [data-quota]`).focus({ preventScroll: true }); return; }
     if (!e.target.dataset.rule) return;
     item.options[+e.target.dataset.rule].rule = e.target.value; renderPath(); touch();
@@ -953,12 +986,13 @@
     startCollection();
   });
 
+  let resumed = 0; // people collected before the page was opened from the list
   function startCollection() {
     const { cost } = checks();
     $('#setupView').hidden = true; $('#collectView').hidden = false;
     $('#cTitle').textContent = state.name;
     const ready = state.videos.filter((v) => v.progress >= 1).length;
-    $('#cMeta').textContent = `${ready} видео · в резерве ${SM.fmt(cost)} ${SM.plural(cost, 'сессия', 'сессии', 'сессий')}${state.videos.some((v) => v.src) ? ' · отчёт в демо будет на примере Сбера' : ''}`;
+    $('#cMeta').textContent = `${ready} видео · в резерве ${SM.fmt(cost)} ${SM.plural(cost, 'сессия', 'сессии', 'сессий')}${state.videos.some((v) => v.src) || resumed ? ' · отчёт в демо будет на примере Сбера' : ''}`;
     $('#pGoal').textContent = SM.fmt(state.n);
     window.scrollTo({ top: 0 });
     const slug = 'sm.pro/s/k7Qm2x';
@@ -995,9 +1029,9 @@
 
   let sim, simStep;
   function simulate() {
-    const goal = state.n, reserve = checks().cost;
+    const goal = state.n, reserve = checks().cost, bal = BALANCE + (resumed ? reserve : 0); // the list shows the balance without the reserve
     const vids = state.steps.filter((st) => st.kind === 'video'), perHead = vids.reduce((a, st) => a + (st.cond ? 0.5 : 1), 0); // a conditional video reaches about half
-    let open = 0, cam = 0, scr = 0, done = 0, proc = 0, rej = 0;
+    let open = resumed * 4, cam = Math.round(resumed * 1.25), scr = Math.round(resumed * 2.4), done = resumed, proc = 0, rej = 0;
     const srcIds = [...state.sources]; const perSrc = Object.fromEntries(srcIds.map((i) => [i, 0]));
     simStep = () => {
       const add = Math.ceil(goal / 40);
@@ -1016,7 +1050,7 @@
       srcIds.forEach((id) => { const el = document.querySelector(`[data-srcn="${id}"]`); if (el) el.textContent = `${perSrc[id]} ${SM.plural(perSrc[id], 'человек', 'человека', 'человек')}`; });
       const spent = Math.round(done * perHead), over = done >= goal;
       $('#cSpent').textContent = SM.fmt(spent); $('#cReserve').textContent = SM.fmt(over ? 0 : reserve - spent);
-      $('#balance').textContent = SM.fmt(BALANCE - (over ? spent : reserve));
+      $('#balance').textContent = SM.fmt(bal - (over ? spent : reserve));
       if (over) {
         clearInterval(sim); sim = null; $('#finishSim').classList.add('pulse'); $('#pauseBtn').hidden = true;
         SM.toast(spent < reserve ? `Сбор завершён, ${SM.fmt(reserve - spent)} ${SM.plural(reserve - spent, 'сессия вернулась', 'сессии вернулись', 'сессий вернулось')} на баланс` : 'Сбор завершён, отчёт готов');
@@ -1033,14 +1067,16 @@
   /* ---------- respondent preview ---------- */
   const dlg = $('#preview');
   let pv = 0, pvTimer, pvRaf;
+  const bye = () => (SOURCES.some((s) => s.panel && state.sources.has(s.id)) ? 'Сейчас вернём вас на площадку.' : 'Страницу можно закрыть.');
   const pvScreens = () => {
     const ready = state.videos.filter((v) => v.progress >= 1);
     const ask = (x, st) => {
-      const opts = x.options.map((o) => `<label><input type="${x.type === 'multi' ? 'checkbox' : 'radio'}" name="pvq">${esc(o.t) || '—'}</label>`).join('');
+      const opts = x.options.map((o) => `<label class="${o.pic ? 'pv-img' : ''}"><input type="${isMulti(x) ? 'checkbox' : 'radio'}" name="pvq" ${o.none ? 'data-none' : ''} ${o.pic && !o.t.trim() ? `aria-label="${optName(x, o)}"` : ''}>${o.pic ? `<img alt="" src="${o.pic.src}">${o.t.trim() ? `<span>${esc(o.t)}</span>` : ''}` : esc(o.t) || '—'}</label>`).join('');
+      const pics = x.options.filter((o) => o.pic).length;
       const body = x.type === 'scale' ? scaleAnswer(x.scale, 'pvq')
-        : x.type === 'open' ? openAnswer(x.minLen) : `<div class="pv-q">${opts}</div>`;
+        : x.type === 'open' ? openAnswer(x.minLen) : `${isMulti(x) ? '<p class="pv-many">Можно выбрать несколько</p>' : ''}<div class="pv-q ${pics ? 'pv-imgs' : ''}" ${pics ? `style="--cols:${pics === 4 ? 2 : Math.min(3, pics)}"` : ''}>${opts || '<p>Изображения ещё не добавлены</p>'}</div>`;
       const pic = x.pic || st?.pic; // a question's own picture replaces the survey's
-      return { q: x, owners: [st, x].filter((o) => o?.cond), html: `<div class="pv-card"><h2>${esc(x.text) || 'Вопрос без текста'}</h2>${pic ? `<img class="pv-pic" alt="" src="${pic.src}" width="${pic.w}" height="${pic.h}">` : ''}${body}</div>` };
+      return { q: x, owners: [st, x].filter((o) => o?.cond), html: `<div class="pv-card ${pics ? 'pv-wide' : ''}"><h2>${esc(x.text) || 'Вопрос без текста'}</h2>${pic ? `<img class="pv-pic" alt="" src="${pic.src}" width="${pic.w}" height="${pic.h}">` : ''}${body}</div>` };
     };
     const watch = (v) => ({ kind: 'video', v: v?.v || 'a', html: `<div class="pv-card" style="width:100%"><div class="pv-video">${v?.src ? `<video id="pvFile" src="${v.src}" playsinline></video>` : '<canvas id="pvCanvas" width="1120" height="630"></canvas>'}</div><p>${v ? esc(v.name) : 'Видео не загружено, показываем пример'}</p></div>` });
     return [
@@ -1054,7 +1090,7 @@
         const asks = st.qs.map((x) => ask(x, st));
         return v ? (v.progress >= 1 ? [{ ...watch(v), name: v.name, owners: st.cond ? [st] : [] }, ...asks] : []) : asks;
       }),
-      { html: `<div class="pv-card"><span class="ico c-green">${SM.icon('check')}</span><h2>Готово, спасибо!</h2><p>Сейчас вернём вас на площадку.</p></div>` },
+      { html: `<div class="pv-card"><span class="ico c-green">${SM.icon('check')}</span><h2>Готово, спасибо!</h2><p>${bye()}</p></div>` },
     ];
   };
   // answers given in the preview drive the conditions, as they will for a respondent
@@ -1082,7 +1118,7 @@
     if (x) {
       keepAnswer(x);
       const out = state.screener.includes(x) && isChoice(x) && x.options.find((o) => o.rule === 'screen' && pvA[x.id]?.includes(o.id));
-      if (out) { pvOut = true; showPv(); pvSay(`Отсев по ответу «${out.t.trim()}»`); return; }
+      if (out) { pvOut = true; showPv(); pvSay(`Отсев по ответу «${optName(x, out)}»`); return; }
     }
     do {
       pv++;
@@ -1097,7 +1133,7 @@
     const screens = pvScreens();
     clearInterval(pvTimer); cancelAnimationFrame(pvRaf); $('#pvFile')?.pause();
     $('#pvSteps').innerHTML = screens.map((_, i) => `<span class="${i <= pv ? 'on' : ''}"></span>`).join('');
-    const cur = pvOut ? { html: `<div class="pv-card"><span class="ico">${SM.icon('door')}</span><h2>Спасибо, что уделили время</h2><p>Для этого исследования нужны другие участники. Сейчас вернём вас на площадку.</p></div>` } : screens[pv];
+    const cur = pvOut ? { html: `<div class="pv-card"><span class="ico">${SM.icon('door')}</span><h2>Спасибо, что уделили время</h2><p>Для этого исследования нужны другие участники. ${bye()}</p></div>` } : screens[pv];
     $('#pvStage').innerHTML = cur.html;
     $('#pvNext').textContent = pvOut || pv === screens.length - 1 ? 'Закрыть' : 'Далее';
     if (cur.kind === 'cam') setTimeout(() => $('#cam')?.classList.add('ok'), 900);
@@ -1132,6 +1168,12 @@
   $('#pvNext').addEventListener('click', () => {
     if (pvOut || pv >= pvScreens().length - 1) return dlg.close();
     if (pvAnswered()) nextPv();
+  });
+  // a text answer among images excludes the rest
+  $('#pvStage').addEventListener('change', (e) => {
+    if (e.target.type !== 'checkbox' || !e.target.checked) return;
+    const none = 'none' in e.target.dataset;
+    $('#pvStage').querySelectorAll('input[name=pvq]').forEach((i) => { if (i !== e.target && (none || 'none' in i.dataset)) i.checked = false; });
   });
   $('#pvStage').addEventListener('input', (e) => {
     if ($('#pvNote').classList.contains('warn')) pvSay('');
@@ -1205,5 +1247,16 @@
     g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
   });
 
+  // a study opened from the list: a draft goes on where it stopped, a running one shows its progress
+  const from = new URLSearchParams(location.search).get('study');
+  if (from) {
+    const draft = from === 'draft';
+    nameEl.value = state.name = draft ? 'Весенняя кампания, рекламное видео' : 'Новогодняя кампания, аниматик';
+    $('#crumbName').textContent = state.name;
+    const v = { id: uid++, ...FILE_POOL[0], name: draft ? 'Весна, 30 с' : 'Аниматик', file: draft ? 'spring_30s.mp4' : 'ny_animatic_30s.mp4', type: VIDEO_TYPES[draft ? 0 : 1], progress: 1 };
+    state.videos.push(v); state.steps.unshift({ id: uid++, kind: 'video', vid: v.id, qs: [] });
+    if (!draft) { state.sources = new Set(['yandex', 'onin']); resumed = 134; $('#cWhen').textContent = 'вчера'; }
+  }
   renderVideos(); renderPath(); renderSources(); renderSummary();
+  if (resumed) startCollection();
 })();
