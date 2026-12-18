@@ -848,7 +848,7 @@
     const om = t.closest('[data-optmore]');
     if (om) {
       const o = item.options[+om.dataset.optmore];
-      optMenu.innerHTML = [item.shuffle && ['pin', 'pushpin', 'Закрепить на месте', 'Не перемешивается с другими'], item.type === 'multi' && ['excl', 'ban', 'Исключающий', 'Снимает остальные ответы']].filter(Boolean)
+      optMenu.innerHTML = [item.shuffle && ['pin', 'pushpin', 'Закрепить на месте', 'Не перемешивается'], item.type === 'multi' && ['excl', 'ban', 'Исключающий', 'Снимает остальные ответы']].filter(Boolean)
         .map(([k, ic, l, h]) => `<button class="menu-item" role="menuitemcheckbox" aria-checked="${!!o[k]}" data-flag="${k}"><span class="ico ico-sm">${SM.icon(ic)}</span><span>${l}<small>${h}</small></span><span class="tick">${SM.icon('check')}</span></button>`).join('');
       optFor = { item, o }; e.stopPropagation(); popAt(optMenu, om); return;
     }
