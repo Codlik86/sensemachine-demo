@@ -391,3 +391,14 @@ svg.chart.radar { flex: 1 1 0; min-height: 300px; height: auto; width: 100%; }
 .ans-rows, .ans-quotes { flex: 1; grid-auto-rows: minmax(36px, auto); align-content: start; }
 .rows.ans-scale > * { padding: 0; }
 .rows.ans-scale { flex: 1; }
+
+/* version switch in «Динамика» on the comparison tab */
+.vdot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; }
+
+/* segments under 100 people: amber count, a short note on hover or focus */
+.seg button.few small { background: var(--amber-soft); color: var(--amber-ink); }
+.seg button.few[aria-pressed="true"] small { background: var(--amber-soft); color: var(--amber-ink); }
+.tip.note { width: 240px; padding: 10px 12px; transform-origin: top center; transform: translateY(-4px) scale(.98); }
+.tip.note.show { transform: none; }
+.tip.note .t { padding: 0 0 2px; }
+.tip.note p { margin: 0; color: var(--muted); line-height: 18px; }

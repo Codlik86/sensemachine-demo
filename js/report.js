@@ -19,7 +19,7 @@
   };
   const VID_HEX = { a: '#2b7fff', b: '#f6339a' };
 
-  const state = { tab: 'a', seg: 'all', dynMetric: 'arousal', emos: new Set(['happy', 'surprise', 'anger']), heatT: 3, kf: 0 };
+  const state = { tab: 'a', dynVid: 'a', seg: 'all', dynMetric: 'arousal', emos: new Set(['happy', 'surprise', 'anger']), heatT: 3, kf: 0 };
   const mean = R.mean;
 
   /* ---------- data with screener filter ---------- */
@@ -72,7 +72,19 @@
     tabs.querySelectorAll('button').forEach((x) => x.setAttribute('aria-selected', x === b));
   };
   tabs.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b || b.dataset.tab === state.tab) return; state.tab = b.dataset.tab; movePill(); swap(); });
-  $('#segs').innerHTML = R.segments.map((s) => `<button type="button" data-seg="${s.id}" aria-pressed="${s.id === state.seg}">${s.label}<small>${s.n}</small></button>`).join('');
+  const MIN_N = 100, SMALL = `Меньше ${MIN_N} человек. Эмоции в таком сегменте могут быть неустойчивыми: для эмоционального отклика рекомендуем от ${MIN_N}.`;
+  $('#segs').innerHTML = R.segments.map((s) => `<button type="button" data-seg="${s.id}" aria-pressed="${s.id === state.seg}" ${s.n < MIN_N ? `class="few" aria-description="${SMALL}"` : ''}>${s.label}<small>${s.n}</small></button>`).join('');
+  const segTip = (b) => {
+    const tip = $('#tip'); if (!b) { tip.classList.remove('show', 'note'); return; }
+    tip.innerHTML = `<div class="t">Малая выборка</div><p>${SMALL}</p>`; tip.classList.add('note');
+    const r = b.getBoundingClientRect();
+    tip.style.left = `${Math.min(window.innerWidth - tip.offsetWidth - 8, Math.max(8, r.left + r.width / 2 - tip.offsetWidth / 2))}px`;
+    tip.style.top = `${r.bottom + 8}px`; tip.classList.add('show');
+  };
+  $('#segs').addEventListener('pointerover', (e) => segTip(e.target.closest('.few')));
+  $('#segs').addEventListener('pointerleave', () => segTip(null));
+  $('#segs').addEventListener('focusin', (e) => segTip(e.target.closest('.few')));
+  $('#segs').addEventListener('focusout', () => segTip(null));
   $('#segs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-seg]'); if (!b || b.dataset.seg === state.seg) return;
     state.seg = b.dataset.seg; $('#segs').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); swap();
@@ -197,7 +209,10 @@
     };
     return { y, path, lo, hi };
   }
+  // versions differ in length and storyboard, so their seconds are never laid over each other
+  const pickDyn = (vs) => (vs.length > 1 ? [vs.find((v) => v.id === state.dynVid) || vs[0]] : vs);
   function dynamics(vs) {
+    const both = vs; vs = pickDyn(vs);
     const cmp = vs.length > 1;
     const metric = cmp && state.dynMetric === 'emo' ? 'arousal' : state.dynMetric;
     let series = [];
@@ -231,6 +246,7 @@
     const explain = metric === 'emo' ? 'Каждая линия — доля зрителей с этой эмоцией в данную секунду. Пунктир того же цвета — норма базы.' : AGG[metric].explain + ' Пунктир — среднее по базе видео.';
     return blk('s12', 'dyn', 'pulse', 'c-accent', 'Динамика по секундам', '', explain, `
       <div class="dyn-tools">
+        ${both.length > 1 ? `<div class="seg" id="dynVid" role="group" aria-label="Версия видео">${both.map((v) => `<button type="button" data-v="${v.id}" aria-pressed="${v.id === vs[0].id}"><i class="vdot" style="background:${VID_HEX[v.id]}"></i>${v.name}</button>`).join('')}</div>` : ''}
         <div class="seg" id="dynSeg">${opts.map(([k, l]) => `<button type="button" data-m="${k}" aria-pressed="${k === metric}">${l}</button>`).join('')}</div>
         ${metric === 'emo' ? `<div class="emo-toggles">${Object.entries(EMO).map(([k, e]) => `<button class="emo-t" style="--c:${e.hex}" data-emo="${k}" aria-pressed="${state.emos.has(k)}"><i></i>${e.label}</button>`).join('')}</div>` : ''}
       </div>
@@ -241,9 +257,11 @@
   }
   function wireDynamics(vs) {
     const box = $('#b-dyn'); if (!box) return;
-    box.querySelector('#dynSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; state.dynMetric = b.dataset.m; rerender('dyn', vs); });
+    const both = vs; vs = pickDyn(vs);
+    box.querySelector('#dynVid')?.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === state.dynVid) return; state.dynVid = b.dataset.v; rerender('dyn', both); });
+    box.querySelector('#dynSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; state.dynMetric = b.dataset.m; rerender('dyn', both); });
     box.querySelectorAll('[data-emo]').forEach((b) => b.addEventListener('click', () => {
-      const k = b.dataset.emo; state.emos.has(k) ? state.emos.delete(k) : state.emos.add(k); rerender('dyn', vs);
+      const k = b.dataset.emo; state.emos.has(k) ? state.emos.delete(k) : state.emos.add(k); rerender('dyn', both);
     }));
     const svg = box.querySelector('#dynSvg'), hit = svg.querySelector('#dynHit'), cross = svg.querySelector('#cross'), tip = $('#tip');
     const frames = {};

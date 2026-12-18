@@ -18,9 +18,10 @@
   };
   const TEMPLATES = {
     gender: { label: 'Пол', type: 'single', text: 'Ваш пол', icon: 'user', options: ['Мужской', 'Женский'] },
-    age: { label: 'Возраст', type: 'single', text: 'Сколько вам лет?', icon: 'cake', options: ['До 18', '18–24', '25–34', '35–44', '45–55', 'Старше 55'], screen: [0, 5] },
-    city: { label: 'География', type: 'single', text: 'Укажите, пожалуйста, где вы проживаете?', icon: 'pin', options: ['Москва', 'Санкт-Петербург', 'Город с населением более 1 млн человек', 'Город с населением от 500 тыс. до 1 млн человек', 'Город с населением от 100 до 500 тыс. человек', 'Город с населением до 100 тыс. человек', 'Сельский населённый пункт'] },
-    income: { label: 'Доход', type: 'single', text: 'Как бы вы охарактеризовали уровень ваших доходов?', icon: 'coin', options: ['Не хватает денег даже на еду', 'Хватает на еду, но покупка одежды проблематична', 'Денег хватает на еду, одежду и мелкую бытовую технику, но покупка товаров длительного пользования затруднительна', 'Могу позволить себе товары длительного пользования, но покупка новой машины пока невозможна', 'Могу позволить себе практически всё, кроме покупки квартиры или дачи', 'Могу позволить себе всё, в том числе покупку квартиры или дачи'], screen: [0, 1] },
+    age: { label: 'Возраст', type: 'single', text: 'Сколько вам лет?', icon: 'cake', options: ['До 18', '18–24', '25–34', '35–44', '45–55', 'Старше 55'] },
+    city: { label: 'Гео', type: 'single', text: 'Укажите, пожалуйста, где вы проживаете?', icon: 'pin', options: ['Москва', 'Санкт-Петербург', 'Город с населением более 1 млн человек', 'Город с населением от 500 тыс. до 1 млн человек', 'Город с населением от 100 до 500 тыс. человек', 'Город с населением до 100 тыс. человек', 'Сельский населённый пункт'] },
+    device: { label: 'Устройство', type: 'single', text: 'Укажите, пожалуйста, с какого устройства вы открыли это задание?', icon: 'device', options: ['ПК / ноутбук', 'Смартфон', 'Планшет'] },
+    income: { label: 'Доход', type: 'single', text: 'Как бы вы охарактеризовали уровень ваших доходов?', icon: 'coin', options: ['Не хватает денег даже на еду', 'Хватает на еду, но покупка одежды проблематична', 'Денег хватает на еду, одежду и мелкую бытовую технику, но покупка товаров длительного пользования затруднительна', 'Могу позволить себе товары длительного пользования, но покупка новой машины пока невозможна', 'Могу позволить себе практически всё, кроме покупки квартиры или дачи', 'Могу позволить себе всё, в том числе покупку квартиры или дачи'] },
   };
   const SOURCES = [
     { id: 'own', name: 'Своя ссылка', sub: 'Ваша аудитория', tile: ['#dbeafe', '#2b7fff'], mark: 'link', panel: false },
@@ -318,9 +319,9 @@
               <option value="pass" ${o.rule === 'pass' ? 'selected' : ''}>Продолжить</option>
               <option value="screen" ${o.rule === 'screen' ? 'selected' : ''}>Отсеять</option></select>` : ''}
             ${item.quota && (QUOTA_COLUMN || o.rule !== 'screen') ? `<span class="opt-quota" data-cell="${o.id}">${quotaCell(item, o)}</span>` : ''}
-            <button class="btn btn-ghost btn-icon btn-sm" data-delopt="${i}" aria-label="Удалить вариант">${SM.icon('x')}</button>
+            ${optMore(item, o, i)}<button class="btn btn-ghost btn-icon btn-sm" data-delopt="${i}" aria-label="Удалить вариант">${SM.icon('x')}</button>
           </div>`).join('')}
-          <div class="opts-add">${imgs ? `<button class="chip-btn" type="button" data-addimg>${SM.icon('plus')}Изображения</button><button class="chip-btn" type="button" data-addtext>${SM.icon('plus')}Текстовый вариант</button><label class="quota-switch many">Несколько ответов<span class="switch"><input type="checkbox" role="switch" data-many ${item.many ? 'checked' : ''}><span></span></span></label>` : `<button class="chip-btn" data-addopt>${SM.icon('plus')}Вариант</button>${quotaSwitch(item)}`}</div>
+          <div class="opts-add">${imgs ? `<button class="chip-btn" type="button" data-addimg>${SM.icon('plus')}Изображения</button><button class="chip-btn" type="button" data-addtext>${SM.icon('plus')}Текстовый вариант</button>${shuffleBtn(item)}<label class="quota-switch many">Несколько ответов<span class="switch"><input type="checkbox" role="switch" data-many ${item.many ? 'checked' : ''}><span></span></span></label>` : `<button class="chip-btn" data-addopt>${SM.icon('plus')}Вариант</button>${shuffleBtn(item)}${quotaSwitch(item)}`}</div>
           ${item.quota ? `<p class="hint quota-note" data-quota-note ${quotaNote(item) ? '' : 'hidden'}>${quotaNote(item)}</p>` : ''}</div>` : item.type === 'scale' ? scaleHTML(item.scale) : item.type === 'open' ? openHTML(item) : ''}
         ${item.cond ? condHTML(item) : ''}
         <div class="q-foot">
@@ -357,6 +358,16 @@
      owner.cond = { join: 'and' | 'or', rules: [{ ref: question id, op, val }] }
      val: option ids for a choice, a number for a scale, text for an open answer */
   const isChoice = (x) => ['single', 'multi', 'images'].includes(x.type);
+  // a respondent sees the options in a new order; pinned ones keep their place
+  const shuffleBtn = (x) => `<button class="btn btn-ghost btn-icon btn-sm opt-shuffle ${x.type === 'images' ? 'push' : ''}" type="button" data-shuffle aria-pressed="${!!x.shuffle}" title="${x.shuffle ? 'Варианты перемешиваются' : 'Перемешивать варианты'}" aria-label="Перемешивать варианты">${SM.icon('shuffle')}</button>`;
+  const isExcl = (o) => !!(o.none || o.excl);
+  // one quiet button per option: pin it, or make it exclusive. Only where it means something
+  const optMore = (x, o, i) => {
+    if (!['single', 'multi'].includes(x.type) || (!x.shuffle && x.type !== 'multi')) return '';
+    const on = (o.pin && x.shuffle) || (o.excl && x.type === 'multi');
+    const t = [o.pin && x.shuffle && 'закреплён', o.excl && x.type === 'multi' && 'исключающий'].filter(Boolean).join(', ');
+    return `<button class="btn btn-ghost btn-icon btn-sm opt-more" type="button" data-optmore="${i}" aria-pressed="${!!on}" title="${t ? `Вариант ${t}` : 'Настройки варианта'}" aria-label="Настройки варианта ${i + 1}${t ? `: ${t}` : ''}">${SM.icon(on ? (o.pin && x.shuffle ? 'pushpin' : 'ban') : 'dots')}</button>`;
+  };
   const isMulti = (x) => x.type === 'multi' || (x.type === 'images' && !!x.many);
   // an image needs no caption: without one it is known by its number
   const optName = (x, o) => o.t.trim() || (o.pic ? `Изображение ${x.options.filter((k) => k.pic).indexOf(o) + 1}` : '');
@@ -422,7 +433,7 @@
         const banned = new Set(fs.filter((f) => f.op === 'out').flatMap((f) => f.val)), left = picksOf(x).map((o) => o.id).filter((id) => !banned.has(id)), need = fs.filter((f) => f.op === 'in');
         // a text answer stands instead of an image ("none of these") and cannot be combined
         if (isMulti(x)) {
-          const none = x.options.filter((o) => o.none).map((o) => o.id), rest = left.filter((id) => !none.includes(id));
+          const none = x.options.filter(isExcl).map((o) => o.id), rest = left.filter((id) => !none.includes(id));
           return (rest.length > 0 && need.every((f) => f.val.some((id) => rest.includes(id)))) || left.some((id) => none.includes(id) && need.every((f) => f.val.includes(id)));
         }
         return left.some((id) => need.every((f) => f.val.includes(id)));
@@ -717,14 +728,14 @@
         <div class="stage-head"><h3>Скринер</h3></div>
         ${qList(state.screener, 'screener')}
         <div class="add-row">
-          ${Object.entries(TEMPLATES).map(([k, t]) => `<button class="chip-btn ${usedTpl.has(k) ? 'dim' : ''}" data-tpl="${k}" ${usedTpl.has(k) ? 'disabled title="Уже в скринере"' : ''}>${SM.icon(t.icon)}${t.label}</button>`).join('')}
+          ${Object.entries(TEMPLATES).map(([k, t]) => `<button class="chip-btn tpl" data-tpl="${k}" aria-pressed="${usedTpl.has(k)}" title="${usedTpl.has(k) ? 'Убрать из скринера' : 'Добавить в скринер'}">${SM.icon(t.icon)}${t.label}</button>`).join('')}
           <button class="chip-btn" data-lib="screener">${SM.icon('plus')}Свой вопрос</button>
         </div>
       </li>
       <li class="stage">
         <span class="ico">${SM.icon('camera')}</span>
         <div class="stage-head"><h3>Камера и калибровка</h3><span class="hint">около 40 с</span></div>
-        <div class="system-steps"><span class="badge badge-muted">Согласие на запись</span><span class="badge badge-muted">Проверка лица в кадре</span><span class="badge badge-muted">Калибровка взгляда</span></div>
+        <div class="system-steps"><span class="badge badge-muted">Согласие на запись</span><span class="badge badge-muted">Проверка лица в кадре</span><span class="badge badge-muted">Калибровка</span></div>
       </li>
       ${state.videos.length ? '' : `<li class="stage step-mv">
         <span class="ico">${SM.icon('film')}</span>
@@ -746,15 +757,27 @@
     `<button class="menu-item" role="menuitem" data-type="${k}"><span class="ico ico-sm">${SM.icon(t.icon)}</span><span>${t.label}<small>${t.hint}</small></span></button>`).join('');
   document.body.append(lib);
   lib.style.position = 'absolute';
+  const optMenu = Object.assign(document.createElement('div'), { className: 'pop opt-menu', id: 'optMenu', role: 'menu' });
+  document.body.append(optMenu);
+  let optFor = null;
+  optMenu.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-flag]'); if (!b || !optFor) return;
+    const { item, o } = optFor; o[b.dataset.flag] = !o[b.dataset.flag];
+    optMenu.classList.remove('open'); renderPath(); touch();
+    $(`[data-q="${item.id}"] [data-optmore="${item.options.indexOf(o)}"]`)?.focus({ preventScroll: true });
+  });
   function popAt(menu, btn) {
     const r = btn.getBoundingClientRect();
     menu.style.top = `${r.bottom + window.scrollY + 6}px`; menu.style.left = `${Math.max(8, Math.min(r.left, document.documentElement.clientWidth - menu.offsetWidth - 8))}px`;
     menu.style.setProperty('--origin', 'top left');
+    menu.style.setProperty('--origin', btn.getBoundingClientRect().left > document.documentElement.clientWidth / 2 ? 'top right' : 'top left');
+    if (menu === optMenu) menu.style.left = `${Math.max(8, btn.getBoundingClientRect().right - menu.offsetWidth)}px`;
+    [lib, $('#addMenu'), optMenu].forEach((m) => { if (m !== menu) m.classList.remove('open'); });
     menu.classList.toggle('open');
   }
 
   // a closed menu keeps its place: after a resize it would widen the page
-  window.addEventListener('resize', () => [lib, $('#addMenu')].forEach((m) => { m.classList.remove('open'); m.style.left = '0px'; }));
+  window.addEventListener('resize', () => [lib, $('#addMenu'), $('#optMenu')].forEach((m) => { m.classList.remove('open'); m.style.left = '0px'; }));
 
   function addSurvey(at) {
     const st = { id: uid++, kind: 'survey', name: 'Опрос', qs: [] };
@@ -762,6 +785,7 @@
     const b = $(`[data-sid="${st.id}"] [data-lib]`); scrollTo(b); b.focus({ preventScroll: true });
   }
 
+  const tplKept = {};
   const findQ = (el) => {
     const li = el.closest('[data-q]'); if (!li) return {};
     const arr = listOf(li.dataset.g);
@@ -772,7 +796,12 @@
     const t = e.target;
     if (t.closest('[data-tpl]')) {
       const k = t.closest('[data-tpl]').dataset.tpl;
-      state.screener.push(q(TEMPLATES[k], k)); renderPath(); touch(); return;
+      // a toggle: off keeps the question as it was edited, on brings it back to its place
+      const at = state.screener.findIndex((x) => x.tpl === k);
+      if (at >= 0) { const [x] = state.screener.splice(at, 1); tplKept[k] = { x, at }; if (state.openQ === x.id) state.openQ = null; }
+      else if (tplKept[k]) { state.screener.splice(Math.min(tplKept[k].at, state.screener.length), 0, tplKept[k].x); delete tplKept[k]; }
+      else state.screener.push(q(TEMPLATES[k], k));
+      renderPath(); touch(); $(`[data-tpl="${k}"]`).focus(); return;
     }
     if (t.closest('[data-lib]')) {
       const btn = t.closest('[data-lib]'); libTarget = btn.dataset.lib;
@@ -815,6 +844,14 @@
     }
     const op = t.closest('[data-optpic]');
     if (op) { const o = item.options[+op.dataset.optpic]; pickPics(false, ([pic]) => { o.pic = pic; renderPath(); touch(); }); return; }
+    if (t.closest('[data-shuffle]')) { item.shuffle = !item.shuffle; renderPath(); touch(); $(`[data-q="${item.id}"] [data-shuffle]`).focus({ preventScroll: true }); return; }
+    const om = t.closest('[data-optmore]');
+    if (om) {
+      const o = item.options[+om.dataset.optmore];
+      optMenu.innerHTML = [item.shuffle && ['pin', 'pushpin', 'Закрепить на месте', 'Не перемешивается с другими'], item.type === 'multi' && ['excl', 'ban', 'Исключающий', 'Снимает остальные ответы']].filter(Boolean)
+        .map(([k, ic, l, h]) => `<button class="menu-item" role="menuitemcheckbox" aria-checked="${!!o[k]}" data-flag="${k}"><span class="ico ico-sm">${SM.icon(ic)}</span><span>${l}<small>${h}</small></span><span class="tick">${SM.icon('check')}</span></button>`).join('');
+      optFor = { item, o }; e.stopPropagation(); popAt(optMenu, om); return;
+    }
     if (t.closest('[data-addtext]')) { item.options.push({ ...newOpt(), none: true }); renderPath(); focusLastOpt(); touch(); return; }
     if (t.closest('[data-addopt]')) { item.options.push(newOpt()); renderPath(); focusLastOpt(); touch(); return; }
     if (t.closest('[data-delopt]')) {
@@ -871,8 +908,8 @@
     listOf(libTarget).push(item); state.openQ = item.id;
     lib.classList.remove('open'); renderPath(); focusOpen(); touch();
   });
-  document.addEventListener('click', (e) => { [lib, $('#addMenu')].forEach((m) => { if (!m.contains(e.target)) m.classList.remove('open'); }); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') [lib, $('#addMenu')].forEach((m) => m.classList.remove('open')); });
+  document.addEventListener('click', (e) => { [lib, $('#addMenu'), $('#optMenu')].forEach((m) => { if (!m.contains(e.target)) m.classList.remove('open'); }); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') [lib, $('#addMenu'), $('#optMenu')].forEach((m) => m.classList.remove('open')); });
   // values change in place: replacing the buttons would swallow a click that follows typing
   function refreshScale(item, modeChanged) {
     const li = $(`[data-q="${item.id}"]`); if (!li) return;
@@ -1123,11 +1160,19 @@
   /* ---------- respondent preview ---------- */
   const dlg = $('#preview');
   let pv = 0, pvTimer, pvRaf;
+  // shuffled for each respondent: pinned options and the text ones under images stay where they are
+  const order = (x) => {
+    if (!x.shuffle) return x.options;
+    const fixed = (o) => (x.type === 'images' ? !o.pic : o.pin), out = [...x.options];
+    const free = out.map((o, i) => (fixed(o) ? -1 : i)).filter((i) => i >= 0), mixed = free.map((i) => out[i]).sort(() => Math.random() - 0.5);
+    free.forEach((i, k) => { out[i] = mixed[k]; });
+    return out;
+  };
   const bye = () => (SOURCES.some((s) => s.panel && state.sources.has(s.id)) ? 'Сейчас вернём вас на площадку.' : 'Страницу можно закрыть.');
   const pvScreens = () => {
     const ready = state.videos.filter((v) => v.progress >= 1);
     const ask = (x, st) => {
-      const opts = x.options.map((o) => `<label class="${o.pic ? 'pv-img' : ''}"><input type="${isMulti(x) ? 'checkbox' : 'radio'}" name="pvq" ${o.none ? 'data-none' : ''} ${o.pic && !o.t.trim() ? `aria-label="${optName(x, o)}"` : ''}>${o.pic ? `<img alt="" src="${o.pic.src}">${o.t.trim() ? `<span>${esc(o.t)}</span>` : ''}` : esc(o.t) || '—'}</label>`).join('');
+      const opts = order(x).map((o) => `<label class="${o.pic ? 'pv-img' : ''}"><input type="${isMulti(x) ? 'checkbox' : 'radio'}" name="pvq" data-oid="${o.id}" ${isMulti(x) && isExcl(o) ? 'data-none' : ''} ${o.pic && !o.t.trim() ? `aria-label="${optName(x, o)}"` : ''}>${o.pic ? `<img alt="" src="${o.pic.src}">${o.t.trim() ? `<span>${esc(o.t)}</span>` : ''}` : esc(o.t) || '—'}</label>`).join('');
       const pics = x.options.filter((o) => o.pic).length;
       const body = x.type === 'scale' ? scaleAnswer(x.scale, 'pvq')
         : x.type === 'open' ? openAnswer(x.minLen) : `${isMulti(x) ? '<p class="pv-many">Можно выбрать несколько</p>' : ''}<div class="pv-q ${pics ? 'pv-imgs' : ''}" ${pics ? `style="--cols:${pics === 4 ? 2 : Math.min(3, pics)}"` : ''}>${opts || '<p>Изображения ещё не добавлены</p>'}</div>`;
@@ -1163,10 +1208,10 @@
     return owner.cond.join === 'and' ? owner.cond.rules.every(ok) : owner.cond.rules.some(ok);
   };
   function keepAnswer(x) {
-    const on = [...$('#pvStage').querySelectorAll('input[name=pvq]')].flatMap((el, i) => (el.checked ? [i] : []));
+    const boxes = [...$('#pvStage').querySelectorAll('input[name=pvq]')], on = boxes.flatMap((el, i) => (el.checked ? [i] : []));
     const field = $('#pvStage').querySelector('.pv-number input, textarea');
     if (field ? !field.value.trim() : !on.length) { delete pvA[x.id]; return; }
-    pvA[x.id] = isChoice(x) ? on.map((i) => x.options[i].id) : x.type === 'open' ? field.value : field ? round(+field.value) : points(x.scale)[on[0]];
+    pvA[x.id] = isChoice(x) ? on.map((i) => +boxes[i].dataset.oid) : x.type === 'open' ? field.value : field ? round(+field.value) : points(x.scale)[on[0]];
   }
   function nextPv() {
     const screens = pvScreens(), skipped = [];

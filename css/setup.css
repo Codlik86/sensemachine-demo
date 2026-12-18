@@ -682,7 +682,8 @@ textarea.grow { display: block; width: 100%; height: auto; min-height: 36px; pad
 }
 
 /* ---------- outline: blocks of the study on the left ---------- */
-.setup { grid-template-columns: 220px minmax(0, 1fr) 300px; }
+.setup { grid-template-columns: 196px minmax(0, 1fr) 300px; }
+#path .add-row { gap: 6px; } /* five templates and «Свой вопрос» in one line */
 @media (max-width: 1180px) { .setup { grid-template-columns: minmax(0, 1fr) 280px; } }
 @media (max-width: 880px) { .setup { grid-template-columns: minmax(0, 1fr); } }
 .steps { max-height: calc(100vh - 96px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; gap: 8px; margin: 0 -4px; padding: 4px; }
@@ -718,3 +719,26 @@ textarea.grow { display: block; width: 100%; height: auto; min-height: 36px; pad
 .sorting .ol-ins { display: none; }
 #addMenu { position: absolute; width: 180px; }
 #path > .stage, .q { scroll-margin-top: 80px; }
+
+/* ---------- screener templates are toggles ---------- */
+.chip-btn.tpl[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+@media (hover: hover) { .chip-btn.tpl[aria-pressed="true"]:hover { background: #cfe2fd; border-color: var(--accent); } }
+
+/* ---------- order of options: shuffle, pin, exclusive ---------- */
+.opt-shuffle, .opt-more { color: var(--muted); }
+.opt-shuffle[aria-pressed="true"], .opt-more[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-soft); }
+@media (hover: hover) { .opt-shuffle:hover, .opt-more:hover { color: var(--ink); } }
+.opt-shuffle { margin-left: auto; }
+.opt-shuffle + .many, .opt-shuffle + .quota-set { margin-left: 0; }
+.opt:has(.opt-more) { grid-template-columns: 16px minmax(0, 1fr) auto 32px 32px; column-gap: 6px; }
+.opt:has(.opt-more) > .mark { margin-right: 4px; }
+.opt-menu { width: 260px; }
+.opt-menu .menu-item > span:nth-child(2) { flex: 1; }
+.opt-menu .tick { color: var(--accent); opacity: 0; }
+.opt-menu .tick svg { width: 16px; height: 16px; }
+.opt-menu [aria-checked="true"] .tick { opacity: 1; }
+@media (max-width: 560px) {
+  .opt:has(.opt-more) { grid-template-columns: 16px minmax(0, 1fr) 32px 32px; }
+  .opt:has(.opt-more):has(.opt-rule) > .input { grid-column: 2 / -1; }
+  .opt:has(.opt-more) > .opt-rule, .opt:has(.opt-more) > .opt-quota { grid-column: 2; }
+}
