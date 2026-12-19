@@ -19,7 +19,13 @@
   };
   const VID_HEX = { a: '#2b7fff', b: '#f6339a' };
 
-  const state = { tab: 'a', dynVid: 'a', seg: 'all', dynMetric: 'arousal', emos: new Set(['happy', 'surprise', 'anger']), heatT: 3, kf: 0 };
+  const state = { tab: 'a', dynSel: 'all', seg: 'all', dynMetric: 'arousal', emos: new Set(['happy', 'surprise', 'anger']), emo1: 'happy', heatT: 3, kf: 0, packI: 0 };
+  /* zones are marked by the person, after the report is ready: four equal ones to start with */
+  const evenZones = () => { const d = R.duration, cuts = [0, 1, 2, 3, 4].map((k) => Math.round((k * d) / 4)); return cuts.slice(0, 4).map((from, i) => ({ id: i + 1, name: `Зона ${i + 1}`, from, to: cuts[i + 1], pack: false })); };
+  const zonesOf = Object.fromEntries(R.videos.map((v) => [v.id, evenZones()]));
+  let zid = 10;
+  // "+25%" against the norm: shorter and plainer than "×1,25"
+  const vsNorm = (r) => (Math.abs(r - 1) < 0.005 ? '0%' : `${r > 1 ? '+' : '−'}${Math.round(Math.abs(r - 1) * 100)}%`);
   const mean = R.mean;
 
   /* ---------- data with screener filter ---------- */
@@ -35,15 +41,6 @@
     return { ...v, d, p };
   }
   const ratio = (v, k) => mean(v.d[k]) / R.norm[k];
-  const happyPeak = (v) => {
-    const n = R.norm.happy * 1.4; let best = null, cur = null;
-    v.d.happy.forEach((x, i) => {
-      if (x > n) { cur = cur || { from: i, to: i }; cur.to = i; if (!best || cur.to - cur.from > best.to - best.from) best = { ...cur }; }
-      else cur = null;
-    });
-    return best;
-  };
-
   /* ---------- header ---------- */
   $('#title').textContent = R.study.name;
   $('#crumbName').textContent = R.study.name;
@@ -113,22 +110,9 @@
 
   /* ---------- summary ---------- */
   function summary(v) {
-    const pk = happyPeak(v);
-    const angerR = ratio(v, 'anger');
-    const z = R.packshot.zones; const low = z.filter((x) => x[v.id] < 1).map((x) => x.label.toLowerCase());
-    const items = [
-      { ic: v.p.valence < 35 ? 'arrowDown' : 'arrowUp', c: v.p.valence < 35 ? 'c-red' : 'c-green',
-        t: v.p.valence < 35 ? `<b>Реакция сдержанная, скорее негативная</b>`
-          : `<b>Реакция в целом позитивная</b>` },
-      pk ? { ic: 'spark', c: 'c-green', t: `<b>Пик радости на ${pk.from + 1}–${pk.to + 1} с</b>, сцена «${R.fragments.find((f) => pk.from + 1 <= f.to).label.toLowerCase()}»` }
-        : { ic: 'spark', c: 'c-amber', t: '<b>Явного пика радости нет</b>' },
-      angerR > 1.3 ? { ic: 'pulse', c: 'c-red', t: `<b>Раздражение в ${angerR.toFixed(1).replace('.', ',')} раза выше нормы</b>, в диалоге о накоплениях` }
-        : { ic: 'pulse', c: 'c-green', t: '<b>Раздражение в норме</b>' },
-      low.length ? { ic: 'eye', c: 'c-amber', t: `<b>На пэкшоте не замечают ${low.join(' и ')}</b>` } : { ic: 'eye', c: 'c-green', t: '<b>Пэкшот считывается целиком</b>' },
-    ];
     const kpi = (k) => {
       const m = mean(v.d[k]), n = R.norm[k], p = v.p[k];
-      const better = k === 'load' ? p < 70 : p >= 50;
+      const better = k === 'load' ? p < 50 : p >= 50; // less effort to understand is better
       return `<div class="kpi">
         <div class="kpi-top"><span class="${AGG[k].color.replace('c-', 'c-')}" style="background:none">${SM.icon(AGG[k].icon)}</span>${AGG[k].label}</div>
         <div class="kpi-val"><b>${p}</b><span>из 100</span></div>
@@ -136,8 +120,8 @@
         <small class="${better ? 'up' : 'down'}">${p >= 50 ? 'Выше' : 'Ниже'} ${p >= 50 ? p : 100 - p}% видео</small>
       </div>`;
     };
-    return blk('s12', 'sum', 'spark', 'c-accent', 'Ключевые показатели', '',
-      'Перцентиль показывает место видео среди всех видео базы того же типа: 50 — как у среднего видео, 80 — лучше, чем у 80% видео.',
+    return blk('s12', 'sum', 'spark', 'c-accent', 'Агрегированные средние значения по всему видео', '',
+      'Средние за всё видео, от первой до последней секунды. Перцентиль показывает место видео среди всех видео базы того же типа: 50 — как у среднего видео, 80 — выше, чем у 80% видео. У нагрузки лучше меньше: видео легче понять.',
       `<div class="kpis">${['arousal', 'valence', 'load'].map(kpi).join('')}</div>`);
   }
 
@@ -146,6 +130,41 @@
   /* shared chart-card footer: white tiles, swatch + label over a value (doubles as the legend) */
   const tiles = (items) => `<div class="tiles">${items.map((t) => `<div class="tile-s"><span class="tl"><i style="background:${t.c}"></i>${t.label}</span><span class="tv">${t.value}</span></div>`).join('')}</div>`;
   const quadrant = (p) => `${p.arousal >= 50 ? 'Активное' : 'Пассивное'} ${p.valence >= 50 ? 'позитивное' : 'негативное'}`;
+
+  // demo: every example plays our Sber video until real ones are picked
+  const EXAMPLES = [
+    { q: 'Активное позитивное', x: 80, y: 82, v: 'a' },
+    { q: 'Активное негативное', x: 20, y: 76, v: 'b' },
+    { q: 'Пассивное позитивное', x: 74, y: 22, v: 'a' },
+    { q: 'Пассивное негативное', x: 26, y: 18, v: 'b' },
+  ];
+  const exPop = Object.assign(document.createElement('div'), { className: 'pop ex-pop', role: 'dialog' });
+  document.body.append(exPop);
+  let exRaf, exFor = null;
+  function closeEx() { cancelAnimationFrame(exRaf); exPop.classList.remove('open'); exFor?.setAttribute('aria-expanded', 'false'); exFor = null; }
+  function openEx(btn) {
+    const x = EXAMPLES[+btn.dataset.ex];
+    if (exFor === btn) return closeEx();
+    closeEx(); exFor = btn; btn.setAttribute('aria-expanded', 'true');
+    exPop.innerHTML = `<div class="ex-video"><canvas width="640" height="360"></canvas></div>
+      <div class="ex-text"><b>${x.q}</b><small>Пример видео из базы · сила ${x.y}, знак ${x.x}</small></div>
+      <button class="icon-btn ex-x" type="button" aria-label="Закрыть">${SM.icon('x')}</button>`;
+    const r = btn.getBoundingClientRect(), w = 300;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    const below = r.top < 260;
+    exPop.style.width = w + 'px'; exPop.style.left = left + 'px';
+    exPop.style.top = (below ? r.bottom + window.scrollY + 8 : r.top + window.scrollY - 8) + 'px';
+    exPop.style.setProperty('--origin', below ? 'top center' : 'bottom center');
+    exPop.classList.toggle('above', !below);
+    const ctx = exPop.querySelector('canvas').getContext('2d'), t0 = performance.now();
+    const draw = (now) => { SM.drawFrame(ctx, 640, 360, ((now - t0) / 1000) % 30, x.v); exRaf = requestAnimationFrame(draw); };
+    exRaf = requestAnimationFrame(draw);
+    requestAnimationFrame(() => exPop.classList.add('open'));
+    exPop.querySelector('.ex-x').focus({ preventScroll: true });
+  }
+  exPop.addEventListener('click', (e) => { if (e.target.closest('.ex-x')) { const b = exFor; closeEx(); b?.focus(); } });
+  document.addEventListener('click', (e) => { if (exFor && !exPop.contains(e.target) && !e.target.closest('[data-ex]')) closeEx(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && exFor) { const b = exFor; closeEx(); b.focus(); } });
 
   function profile(vs) {
     const ticks = [0, 25, 50, 75, 100];
@@ -156,13 +175,14 @@
         <span class="qd" style="left:8px;top:6px">Активное негативное</span><span class="qd" style="right:8px;top:6px">Активное позитивное</span>
         <span class="qd" style="left:8px;bottom:6px">Пассивное негативное</span><span class="qd" style="right:8px;bottom:6px">Пассивное позитивное</span>
         ${basePts.map(([a, b]) => `<i class="pt" style="left:${a}%;bottom:${b}%"></i>`).join('')}
+        ${EXAMPLES.map((x, i) => `<button class="pt ex" type="button" data-ex="${i}" style="left:${x.x}%;bottom:${x.y}%" aria-label="Пример видео: ${x.q.toLowerCase()}"></button>`).join('')}
         ${vs.map((v) => `<i class="pt own" style="left:${v.p.valence}%;bottom:${v.p.arousal}%;--c:${VID_HEX[v.id]}" title="${v.name}: знак ${v.p.valence}, сила ${v.p.arousal}"></i>`).join('')}
       </div>
       <div class="ax"><span>↑ Сила эмоций</span><span>Знак эмоций →</span></div>
     </div>`;
     return blk('s6', 'prof', 'target', 'c-teal', 'Эмоциональный профиль', 'Где видео среди всех видео базы',
-      'Каждая серая точка — видео из базы. Чем правее, тем позитивнее реакция; чем выше, тем она сильнее. Шкалы — перцентили: 50 — среднее видео базы.',
-      plot + tiles([...vs.map((v) => ({ c: VID_HEX[v.id], label: v.name, value: quadrant(v.p) })), { c: '#d4d4d4', label: 'База', value: `${basePts.length} видео` }]));
+      'Каждая серая точка — видео из базы. Чем правее, тем позитивнее реакция; чем выше, тем она сильнее. Шкалы — перцентили: 50 — среднее видео базы. Фиолетовые точки — примеры: нажмите, чтобы посмотреть видео из этой зоны.',
+      plot + tiles([...vs.map((v) => ({ c: VID_HEX[v.id], label: v.name, value: quadrant(v.p) })), { c: '#ad46ff', label: 'Примеры', value: 'по одному на зону' }, { c: '#d4d4d4', label: 'База', value: `${basePts.length} видео` }]));
   }
 
   /* ---------- radar ---------- */
@@ -174,7 +194,7 @@
     const pt = (i, r) => [CX + Math.cos(ang(i)) * r, CY + Math.sin(ang(i)) * r];
     const poly = (vals) => vals.map((r, i) => pt(i, r).map((n) => n.toFixed(1)).join(',')).join(' ');
     const rs = ratios.map((r) => (r / max) * Rr), c = VID_HEX[v.id];
-    const svg = `<svg class="chart radar" viewBox="0 0 360 280" role="img" aria-label="Диаграмма эмоций: ${keys.map((k, i) => `${EMO[k].label} ×${ratios[i].toFixed(2)} к норме`).join(', ')}">
+    const svg = `<svg class="chart radar" viewBox="0 0 360 280" role="img" aria-label="Диаграмма эмоций: ${keys.map((k, i) => `${EMO[k].label} ${vsNorm(ratios[i])} к норме`).join(', ')}">
       ${[0.25, 0.5, 0.75, 1].map((f) => `<polygon points="${poly(keys.map(() => Rr * f))}" class="web"/>`).join('')}
       ${keys.map((_, i) => `<line class="web" x1="${CX}" y1="${CY}" x2="${pt(i, Rr)[0]}" y2="${pt(i, Rr)[1]}"/>`).join('')}
       <polygon points="${poly(rs)}" fill="${c}" fill-opacity=".2" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>
@@ -184,16 +204,20 @@
     </svg>`;
     const foot = tiles(keys.map((k, i) => {
       const r = ratios[i], sig = r > 1.3 ? 'up' : r < 0.75 ? 'down' : null, good = (k === 'anger') === (sig === 'down');
-      return { c: EMO[k].hex, label: EMO[k].label, value: `×${r.toFixed(2).replace('.', ',')}<em class="chip-d ${sig ? (good ? 'good' : 'bad') : ''}">${sig ? (sig === 'up' ? 'выше нормы' : 'ниже нормы') : 'в норме'}</em>` };
+      return { c: EMO[k].hex, label: EMO[k].label, value: `${vsNorm(r)}<em class="chip-d ${sig ? (good ? 'good' : 'bad') : ''}">${sig ? (sig === 'up' ? 'выше нормы' : 'ниже нормы') : 'в норме'}</em>` };
     }));
     return blk('s6', 'radar', 'radar', 'c-rose', 'Диаграмма эмоций', '',
-      'Пунктир — норма базы для видео этого типа. Точка за пунктиром — эмоция сильнее обычного, внутри — слабее. Число показывает, во сколько раз эмоция отличается от нормы. Цветом отмечены статистически значимые отличия.',
+      'Пунктир — норма базы для видео этого типа. Точка за пунктиром — эмоция сильнее обычного, внутри — слабее. Число показывает, насколько эмоция сильнее или слабее нормы. Цветом отмечены статистически значимые отличия.',
       svg + foot);
   }
 
   /* ---------- dynamics ---------- */
-  const W = 1200, H = 236, PL = 8, PR = 8, PT = 30, PB = 26, CW = W - PL - PR, CH = H - PT - PB;
+  const W = 1200, H = 214, PL = 8, PR = 8, PT = 10, PB = 26, CW = W - PL - PR, CH = H - PT - PB;
   const xi = (i) => PL + (i / (R.duration - 1)) * CW;
+  // a zone border sits between two seconds
+  const bx = (t) => (t <= 0 ? PL : t >= R.duration ? W - PR : (xi(t - 1) + xi(t)) / 2);
+  const pctX = (t) => (bx(t) / W) * 100;
+  const clockS = (t) => `0:${String(Math.min(30, t)).padStart(2, '0')}`;
   function lines(series) {
     const all = series.flatMap((s) => s.vals);
     let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.12 || 0.01; lo -= pad; hi += pad;
@@ -209,63 +233,180 @@
     };
     return { y, path, lo, hi };
   }
-  // versions differ in length and storyboard, so their seconds are never laid over each other
-  const pickDyn = (vs) => (vs.length > 1 ? [vs.find((v) => v.id === state.dynVid) || vs[0]] : vs);
-  function dynamics(vs) {
-    const both = vs; vs = pickDyn(vs);
-    const cmp = vs.length > 1;
-    const metric = cmp && state.dynMetric === 'emo' ? 'arousal' : state.dynMetric;
-    let series = [];
+  /* several videos: one version at a time or all of them on one chart. With all of them,
+     separate emotions go one at a time, otherwise the lines are unreadable.
+     Videos of different length share the axis of the longest one; a shorter line just ends */
+  const shown = (vs) => (vs.length > 1 && state.dynSel !== 'all' ? vs.filter((v) => v.id === state.dynSel) : vs);
+  const metricOf = () => state.dynMetric;
+  const avg = (arr, z) => mean(arr.slice(z.from, z.to));
+  function seriesOf(vs) {
+    const metric = metricOf(), many = vs.length > 1, out = [];
     if (metric === 'emo') {
-      const v = vs[0];
-      state.emos.forEach((k) => {
-        series.push({ vals: v.d[k], color: EMO[k].hex, label: EMO[k].label, key: k });
-        series.push({ vals: R.norms[k], color: EMO[k].hex, norm: true });
+      if (many) {
+        const k = state.emo1;
+        vs.forEach((v) => out.push({ vals: v.d[k], color: VID_HEX[v.id], label: `${v.name}`, key: v.id, v }));
+        out.push({ vals: R.norms[k], color: '#737373', norm: true, label: `Норма: ${EMO[k].label.toLowerCase()}` });
+      } else state.emos.forEach((k) => {
+        out.push({ vals: vs[0].d[k], color: EMO[k].hex, label: EMO[k].label, key: k, v: vs[0] });
+        out.push({ vals: R.norms[k], color: EMO[k].hex, norm: true });
       });
     } else {
-      vs.forEach((v) => series.push({ vals: v.d[metric], color: cmp ? VID_HEX[v.id] : AGG[metric].hex, label: cmp ? v.name : AGG[metric].label, key: v.id }));
-      series.push({ vals: R.norms[metric], color: '#737373', norm: true, label: 'Норма базы' });
+      vs.forEach((v) => out.push({ vals: v.d[metric], color: many ? VID_HEX[v.id] : AGG[metric].hex, label: many ? v.name : AGG[metric].label, key: v.id, v }));
+      out.push({ vals: R.norms[metric], color: '#737373', norm: true, label: 'Норма базы' });
     }
-    if (!series.length) series = [{ vals: R.norms.happy, color: '#ccc', norm: true }];
-    const { y, path } = lines(series);
-    const pk = !cmp && happyPeak(vs[0]);
+    return out;
+  }
+  // zones belong to one video; with both versions on, the first one's zones are shown
+  const zoneVid = (vs) => vs[0].id;
+  function zoneStats(vs, z) {
+    const metric = metricOf();
+    const rows = metric === 'emo'
+      ? (vs.length > 1 ? vs.map((v) => [VID_HEX[v.id], avg(v.d[state.emo1], z) / avg(R.norms[state.emo1], z)]) : [...state.emos].map((k) => [EMO[k].hex, avg(vs[0].d[k], z) / avg(R.norms[k], z)]))
+      : vs.map((v) => [vs.length > 1 ? VID_HEX[v.id] : AGG[metric].hex, metric === 'valence' ? null : avg(v.d[metric], z) / avg(R.norms[metric], z), avg(v.d[metric], z)]);
+    return rows.map(([c, r, raw]) => `<span class="zs-v"><i style="background:${c}"></i>${r === null ? AGG.valence.fmt(raw) : vsNorm(r)}</span>`).join('');
+  }
+  /* every video has its own zones: with all versions on the chart, each gets its own strip,
+     marked by the version colour, because their scenes and packshots fall on different seconds */
+  function stripHTML(v, many) {
+    const zs = zonesOf[v.id];
+    return `<div class="zstrip" data-vid="${v.id}" role="group" aria-label="Зоны: ${v.name}">
+        ${zs.map((z, i) => `<button class="zone-b ${z.pack ? 'pack' : ''}" type="button" data-z="${z.id}" style="left:${pctX(z.from)}%;width:${pctX(z.to) - pctX(z.from)}%" aria-haspopup="menu" title="${many ? v.name + ': ' : ''}${z.name}, ${clockS(z.from)}–${clockS(z.to)}"><b>${many ? `<i class="vdot" style="background:${VID_HEX[v.id]}"></i>` : ''}${z.pack ? SM.icon('grid') : ''}<span class="zn">${z.name}</span></b></button>
+          ${i ? `<span class="zh" role="separator" tabindex="0" aria-orientation="vertical" aria-label="${many ? v.name + ', граница' : 'Граница'}: ${zs[i - 1].name} и ${z.name}" aria-valuenow="${z.from}" aria-valuemin="0" aria-valuemax="${R.duration}" data-zh="${i}" style="left:${pctX(z.from)}%"></span>` : ''}`).join('')}
+      </div>`;
+  }
+  const zonesHTML = (vs) => `<div class="zstrips">${vs.map((v) => stripHTML(v, vs.length > 1)).join('')}</div>`;
+  function dynamics(all) {
+    const vs = shown(all), many = vs.length > 1, metric = metricOf();
+    const series = seriesOf(vs);
+    const { path } = lines(series);
+    const zs = many ? [] : zonesOf[vs[0].id];
     const ticks = [0, 5, 10, 15, 20, 25, 29];
     const svg = `<svg class="chart" id="dynSvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Динамика по секундам">
-      ${R.fragments.map((f, i) => `<g class="frag">${i ? `<line class="sep" x1="${xi(f.from)}" x2="${xi(f.from)}" y1="${PT - 22}" y2="${PT + CH}"/>` : ''}
-        <text x="${xi(f.from) + (i ? 8 : 0)}" y="${PT - 12}">${f.label}</text></g>`).join('')}
-      ${pk ? `<rect class="hl" x="${xi(pk.from) - 8}" y="${PT}" width="${xi(pk.to) - xi(pk.from) + 16}" height="${CH}" rx="6"/>` : ''}
+      ${zs.slice(1).map((z) => `<line class="zsep" x1="${bx(z.from)}" x2="${bx(z.from)}" y1="${PT}" y2="${PT + CH}"/>`).join('')}
+      ${zs.filter((z) => z.pack).map((z) => `<rect class="zpack" x="${bx(z.from)}" y="${PT}" width="${bx(z.to) - bx(z.from)}" height="${CH}"/>`).join('')}
       ${[0, .5, 1].map((f) => `<line class="gridl" x1="${PL}" x2="${W - PR}" y1="${PT + CH * f}" y2="${PT + CH * f}"/>`).join('')}
       ${series.map((s) => `<path class="${s.norm ? 'norm' : 'ln'}" d="${path(s.vals)}" stroke="${s.color}"/>`).join('')}
       ${ticks.map((t, i) => `<text x="${xi(t)}" y="${H - 6}" text-anchor="${i ? (i === ticks.length - 1 ? 'end' : 'middle') : 'start'}">0:${String(t === 29 ? 30 : t).padStart(2, '0')}</text>`).join('')}
       <line class="cross" id="cross" x1="0" x2="0" y1="${PT}" y2="${PT + CH}"/>
       <rect id="dynHit" x="${PL}" y="${PT}" width="${CW}" height="${CH}" fill="transparent"/>
     </svg>`;
-    const opts = [['arousal', 'Сила эмоций'], ['valence', 'Знак эмоций'], ['load', 'Нагрузка']].concat(cmp ? [] : [['emo', 'Отдельные эмоции']]);
-    const legend = metric === 'emo' ? '' : `<div class="legend-row">${series.map((s) => `<span><i class="${s.norm ? 'dash' : ''}" style="border-color:${s.color}"></i>${s.label}</span>`).join('')}
-      ${pk ? '<span><i style="border:0;width:14px;height:10px;border-radius:3px;background:var(--accent);opacity:.15"></i>Пик радости</span>' : ''}</div>`;
-    const explain = metric === 'emo' ? 'Каждая линия — доля зрителей с этой эмоцией в данную секунду. Пунктир того же цвета — норма базы.' : AGG[metric].explain + ' Пунктир — среднее по базе видео.';
+    const opts = [['arousal', 'Сила эмоций'], ['valence', 'Знак эмоций'], ['load', 'Нагрузка'], ['emo', 'Отдельные эмоции']];
+    const legend = metric === 'emo' && !many ? '' : `<div class="legend-row">${series.map((s) => `<span><i class="${s.norm ? 'dash' : ''}" style="border-color:${s.color}"></i>${s.label}</span>`).join('')}</div>`;
+    const explain = (metric === 'emo' ? 'Каждая линия — доля зрителей с этой эмоцией в данную секунду. Пунктир — норма базы.' : AGG[metric].explain + ' Пунктир — среднее по базе видео.')
+      + ' Над графиком — зоны видео: перетащите границу, нажмите на зону, чтобы переименовать её, разделить или отметить пэкшот. Под графиком — средние по зонам относительно нормы.';
     return blk('s12', 'dyn', 'pulse', 'c-accent', 'Динамика по секундам', '', explain, `
       <div class="dyn-tools">
-        ${both.length > 1 ? `<div class="seg" id="dynVid" role="group" aria-label="Версия видео">${both.map((v) => `<button type="button" data-v="${v.id}" aria-pressed="${v.id === vs[0].id}"><i class="vdot" style="background:${VID_HEX[v.id]}"></i>${v.name}</button>`).join('')}</div>` : ''}
+        ${all.length > 1 ? `<div class="seg" id="dynVid" role="group" aria-label="Что на графике"><button type="button" data-v="all" aria-pressed="${state.dynSel === 'all'}">Все</button>${all.map((v) => `<button type="button" data-v="${v.id}" aria-pressed="${state.dynSel === v.id}"><i class="vdot" style="background:${VID_HEX[v.id]}"></i>${v.name}</button>`).join('')}</div>` : ''}
         <div class="seg" id="dynSeg">${opts.map(([k, l]) => `<button type="button" data-m="${k}" aria-pressed="${k === metric}">${l}</button>`).join('')}</div>
-        ${metric === 'emo' ? `<div class="emo-toggles">${Object.entries(EMO).map(([k, e]) => `<button class="emo-t" style="--c:${e.hex}" data-emo="${k}" aria-pressed="${state.emos.has(k)}"><i></i>${e.label}</button>`).join('')}</div>` : ''}
+        ${metric === 'emo' ? `<div class="emo-toggles" ${many ? 'role="radiogroup" aria-label="Эмоция"' : ''}>${Object.entries(EMO).map(([k, e]) => `<button class="emo-t" style="--c:${e.hex}" data-emo="${k}" ${many ? `role="radio" aria-checked="${state.emo1 === k}"` : ''} aria-pressed="${many ? state.emo1 === k : state.emos.has(k)}"><i></i>${e.label}</button>`).join('')}</div>` : ''}
       </div>
-      <div class="dyn-wrap">${svg}
+      <div class="dyn-wrap">
+        <div class="dyn-chart">${zonesHTML(vs)}${svg}</div>
+        ${many ? '' : `<div class="zstats">${zs.map((z) => `<div class="zs" style="left:${pctX(z.from)}%;width:${pctX(z.to) - pctX(z.from)}%"><small>${clockS(z.from)}–${clockS(z.to)}</small>${zoneStats(vs, z)}</div>`).join('')}</div>`}
         <div class="frames">${Array.from({ length: 10 }, (_, i) => `<img alt="" src="${SM.frameURL(i * 3 + 1.5, 96, 54, vs[0].id)}">`).join('')}</div>
       </div>
+      ${many ? '<p class="hint zone-note">У каждой версии свои зоны, полосы над графиком. Средние по зонам видны, когда выбрана одна версия</p>' : ''}
       ${legend}`);
   }
-  function wireDynamics(vs) {
+
+  /* zone menu: rename, split, delete, mark as packshot */
+  const zMenu = Object.assign(document.createElement('div'), { className: 'pop zmenu', role: 'menu' });
+  document.body.append(zMenu);
+  let zFor = null;
+  const closeZ = () => { zMenu.classList.remove('open'); zFor = null; };
+  function openZ(btn, vid) {
+    const zs = zonesOf[vid], z = zs.find((x) => x.id === +btn.dataset.z);
+    zFor = { vid, z, btn }; zVid = vid;
+    zMenu.innerHTML = `<label class="zm-name"><span class="hint">Название</span><input class="input" value="${z.name.replace(/"/g, '&quot;')}" maxlength="32" aria-label="Название зоны"></label>
+      <button class="menu-item" role="menuitemcheckbox" aria-checked="${z.pack}" data-za="pack"><span class="ico ico-sm c-violet">${SM.icon('grid')}</span><span>Это пэкшот<small>Откроет анализ пэкшота ниже</small></span><span class="tick">${SM.icon('check')}</span></button>
+      <button class="menu-item" role="menuitem" data-za="split" ${z.to - z.from < 2 ? 'disabled' : ''}><span class="ico ico-sm">${SM.icon('plus')}</span>Разделить пополам</button>
+      <button class="menu-item" role="menuitem" data-za="del" ${zs.length < 2 ? 'disabled' : ''}><span class="ico ico-sm">${SM.icon('trash')}</span>Удалить зону</button>`;
+    const r = btn.getBoundingClientRect();
+    zMenu.style.left = `${Math.max(8, Math.min(window.innerWidth - 260, r.left))}px`;
+    zMenu.style.top = `${r.bottom + window.scrollY + 6}px`;
+    requestAnimationFrame(() => zMenu.classList.add('open'));
+    zMenu.querySelector('input').focus(); zMenu.querySelector('input').select();
+  }
+  zMenu.addEventListener('input', (e) => {
+    if (!zFor || !e.target.matches('input')) return;
+    zFor.z.name = e.target.value.trim() || `Зона ${zFor.z.id}`;
+    zFor.btn.querySelector('.zn').textContent = zFor.z.name;
+  });
+  zMenu.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) { const id = zFor.z.id; closeZ(); zonesChanged(id); } });
+  zMenu.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-za]'); if (!b || !zFor) return;
+    const { vid, z } = zFor, zs = zonesOf[vid], i = zs.indexOf(z);
+    if (b.dataset.za === 'pack') z.pack = !z.pack;
+    if (b.dataset.za === 'split') { const mid = Math.round((z.from + z.to) / 2); zs.splice(i + 1, 0, { id: ++zid, name: `Зона ${zs.length + 1}`, from: mid, to: z.to, pack: false }); z.to = mid; }
+    if (b.dataset.za === 'del') {
+      const was = zs.map((x) => ({ ...x }));
+      zs.splice(i, 1); if (i > 0) zs[i - 1].to = z.to; else zs[0].from = z.from;
+      SM.toast(`${z.name} удалена`, { label: 'Вернуть', run: () => { zonesOf[vid].splice(0, Infinity, ...was); zonesChanged(); } });
+    }
+    const keep = b.dataset.za === 'del' ? null : z.id;
+    closeZ(); zonesChanged(keep);
+  });
+  document.addEventListener('click', (e) => { if (zFor && !zMenu.contains(e.target) && !e.target.closest('[data-z]')) { const id = zFor.z.id; closeZ(); zonesChanged(id, true); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && zFor) { const id = zFor.z.id; closeZ(); zonesChanged(id); } });
+  window.addEventListener('resize', closeZ);
+  // the chart, its zone figures and the packshot block follow the zones
+  let zVid = null;
+  function zonesChanged(focusId, noFocus) {
+    rerender('dyn', curVs); rerenderPack();
+    const c = $('#b-cmp'); if (c && curVs.length > 1) c.outerHTML = comparison(curVs);
+    if (focusId && !noFocus) $(`#b-dyn [data-vid="${zVid}"] [data-z="${focusId}"]`)?.focus({ preventScroll: true });
+  }
+
+  function wireStrip(box, strip, many) {
+    const vid = strip.dataset.vid, zs = zonesOf[vid];
+    strip.addEventListener('click', (e) => { const b = e.target.closest('[data-z]'); if (b) { e.stopPropagation(); zFor?.btn === b ? closeZ() : openZ(b, vid); } });
+    const moveBorder = (i, t) => {
+      const a = zs[i - 1], b = zs[i];
+      t = Math.max(a.from + 1, Math.min(b.to - 1, t));
+      if (t === b.from) return false;
+      a.to = t; b.from = t;
+      [[strip.querySelector(`[data-z="${a.id}"]`), a], [strip.querySelector(`[data-z="${b.id}"]`), b]].forEach(([el, z]) => { el.style.left = pctX(z.from) + '%'; el.style.width = (pctX(z.to) - pctX(z.from)) + '%'; el.title = `${z.name}, ${clockS(z.from)}–${clockS(z.to)}`; });
+      const h = strip.querySelector(`[data-zh="${i}"]`); h.style.left = pctX(t) + '%'; h.setAttribute('aria-valuenow', t);
+      if (!many) { const line = box.querySelectorAll('.zsep')[i - 1]; line.setAttribute('x1', bx(t)); line.setAttribute('x2', bx(t)); }
+      return true;
+    };
+    strip.querySelectorAll('[data-zh]').forEach((h) => {
+      const i = +h.dataset.zh;
+      h.addEventListener('keydown', (e) => {
+        if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+        e.preventDefault();
+        if (moveBorder(i, zs[i].from + (e.key === 'ArrowRight' ? 1 : -1))) { clearTimeout(h._t); h._t = setTimeout(() => { zonesChanged(); $(`#b-dyn [data-vid="${vid}"] [data-zh="${i}"]`)?.focus(); }, 500); }
+      });
+      h.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add('drag'); strip.classList.add('dragging');
+        const r = strip.getBoundingClientRect();
+        const at = (ev) => { const x = ((ev.clientX - r.left) / r.width) * W; return Math.round(((x - PL) / CW) * (R.duration - 1) + 0.5); };
+        const move = (ev) => moveBorder(i, at(ev));
+        const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); zonesChanged(); };
+        h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+      });
+    });
+  }
+  function wireDynamics(all) {
     const box = $('#b-dyn'); if (!box) return;
-    const both = vs; vs = pickDyn(vs);
-    box.querySelector('#dynVid')?.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === state.dynVid) return; state.dynVid = b.dataset.v; rerender('dyn', both); });
-    box.querySelector('#dynSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; state.dynMetric = b.dataset.m; rerender('dyn', both); });
+    const vs = shown(all), many = vs.length > 1;
+    box.querySelector('#dynVid')?.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-v]'); if (!b) return;
+      const id = b.dataset.v; if (id === state.dynSel) return;
+      state.dynSel = id; rerender('dyn', all); $(`#dynVid [data-v="${id}"]`).focus();
+    });
+    box.querySelector('#dynSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; state.dynMetric = b.dataset.m; rerender('dyn', all); $(`#dynSeg [data-m="${b.dataset.m}"]`).focus(); });
     box.querySelectorAll('[data-emo]').forEach((b) => b.addEventListener('click', () => {
-      const k = b.dataset.emo; state.emos.has(k) ? state.emos.delete(k) : state.emos.add(k); rerender('dyn', both);
+      const k = b.dataset.emo;
+      if (many) state.emo1 = k; else if (state.emos.has(k)) { if (state.emos.size > 1) state.emos.delete(k); } else state.emos.add(k);
+      rerender('dyn', all); $(`#b-dyn [data-emo="${k}"]`).focus();
     }));
+    // zones: a click opens the menu, a border is dragged or moved with arrows. One strip per video
+    box.querySelectorAll('.zstrip').forEach((strip) => wireStrip(box, strip, many));
     const svg = box.querySelector('#dynSvg'), hit = svg.querySelector('#dynHit'), cross = svg.querySelector('#cross'), tip = $('#tip');
     const frames = {};
-    const metric = vs.length > 1 && state.dynMetric === 'emo' ? 'arousal' : state.dynMetric;
+    const metric = metricOf();
     hit.addEventListener('mousemove', (e) => {
       const r = svg.getBoundingClientRect();
       const x = ((e.clientX - r.left) / r.width) * W;
@@ -274,10 +415,11 @@
       const key = vs[0].id + i;
       frames[key] ||= SM.frameURL(i + 0.5, 184, 104, vs[0].id);
       let rows;
-      if (metric === 'emo') rows = [...state.emos].map((k) => [EMO[k].hex, EMO[k].label, (vs[0].d[k][i] * 100).toFixed(1) + '%']);
-      else rows = vs.map((v) => [vs.length > 1 ? VID_HEX[v.id] : AGG[metric].hex, vs.length > 1 ? v.name : AGG[metric].label, AGG[metric].fmt(v.d[metric][i])])
+      if (metric === 'emo') rows = many ? vs.map((v) => [VID_HEX[v.id], v.name, (v.d[state.emo1][i] * 100).toFixed(1) + '%']) : [...state.emos].map((k) => [EMO[k].hex, EMO[k].label, (vs[0].d[k][i] * 100).toFixed(1) + '%']);
+      else rows = vs.map((v) => [many ? VID_HEX[v.id] : AGG[metric].hex, many ? v.name : AGG[metric].label, AGG[metric].fmt(v.d[metric][i])])
         .concat([['#a3a3a3', 'Норма', AGG[metric].fmt(R.norms[metric][i])]]);
-      tip.innerHTML = `<img alt="" src="${frames[key]}"><div class="t">${i + 1}-я секунда</div>` + rows.map(([c, l, v]) => `<div class="row"><span><i style="background:${c}"></i>${l}</span><b>${v}</b></div>`).join('');
+      const z = !many && zonesOf[vs[0].id].find((k) => i >= k.from && i < k.to);
+      tip.innerHTML = `<img alt="" src="${frames[key]}"><div class="t">${i + 1}-я секунда${z ? ` · ${z.name}` : ''}${many && metric === 'emo' ? ` · ${EMO[state.emo1].label.toLowerCase()}` : ''}</div>` + rows.map(([c, l, v]) => `<div class="row"><span><i style="background:${c}"></i>${l}</span><b>${v}</b></div>`).join('');
       const left = Math.min(window.innerWidth - 216, Math.max(8, e.clientX - 100));
       tip.style.left = left + 'px'; tip.style.top = (e.clientY - tip.offsetHeight - 16) + 'px';
       tip.classList.add('show');
@@ -296,7 +438,7 @@
          <span class="time" id="heatTime"></span>
        </div>
        <div class="kf">${R.keyframes.map((k, i) => `<button data-kf="${i}" aria-pressed="${i === state.kf}" aria-label="Кадр ${k.id}"><canvas width="320" height="180"></canvas><b>${k.id}</b><small>${k.t} с</small></button>`).join('')}</div>
-       <div class="heat-scale"><span>меньше внимания</span><i></i><span>больше</span></div>`);
+       <div class="heat-scale"><span>меньше внимания</span><i></i><span>больше внимания</span></div>`);
   }
   function spotsAt(t) {
     const kfs = R.keyframes; let k = kfs[0];
@@ -348,17 +490,30 @@
 
   /* ---------- packshot ---------- */
   const ZC = { claim1: '#2b7fff', claim2: '#00bba7', screen: '#ff6900', logo: '#f6339a' };
+  // the packshot is known only once the person marks it on the dynamics chart
+  // each video has its own packshot; the frame shows the first video that has one marked
+  const hasPack = (v) => zonesOf[v.id].some((z) => z.pack);
+  const packVid = (vs) => vs.find(hasPack) || vs[0];
+  const packsOf = (vs) => zonesOf[packVid(vs).id].filter((z) => z.pack);
+  const packT = (vs) => { const ps = packsOf(vs), z = ps[Math.min(state.packI, ps.length - 1)]; return z ? Math.min(29.5, (z.from + z.to) / 2) : R.packshot.t; };
   function packshot(vs) {
-    const P2 = R.packshot, max = 3.2, cmp = vs.length > 1;
+    const P2 = R.packshot, max = 3.2, cmp = vs.length > 1, ps = packsOf(vs);
+    if (!ps.length) return blk(cmp ? 's12' : 's6', 'pack', 'grid', 'c-violet', 'Анализ пэкшота', '', '',
+      `<div class="pack-empty"><span class="ico c-violet">${SM.icon('grid')}</span><div><b>Отметьте пэкшот на графике динамики</b>
+        <p>Нажмите на зону над графиком и выберите «Это пэкшот». Покажем, куда смотрят на последних кадрах и замечают ли логотип и слоганы</p></div>
+        <button class="btn btn-sm" type="button" data-topack>К графику</button></div>`);
+    state.packI = Math.min(state.packI, ps.length - 1);
+    const pv = packVid(vs), dash = '<b class="na">—</b>';
     const num = (x) => x.toFixed(2).replace('.', ',');
     const letter = (v) => v.name.slice(-1);
     const rows = P2.zones.map((z) => `<div class="zone" data-zone="${z.id}"><span>${z.label}</span>
-        <span class="zone-bars">${vs.map((v, i) => `<span class="zone-bar"><span class="meter"><span style="background:${ZC[z.id]};width:${(z[v.id] / max) * 100}%;opacity:${i ? .45 : 1}"></span><i style="left:${(P2.threshold / max) * 100}%"></i></span><span>${cmp ? `<small>${letter(v)}</small>` : ''}<b>${num(z[v.id])}</b></span></span>`).join('')}</span></div>`).join('');
+        <span class="zone-bars">${vs.map((v, i) => `<span class="zone-bar"><span class="meter"><span style="background:${ZC[z.id]};width:${(z[v.id] / max) * 100}%;opacity:${i ? .45 : 1}"></span><i style="left:${(P2.threshold / max) * 100}%"></i></span><span>${cmp ? `<small>${letter(v)}</small>` : ''}${hasPack(v) ? `<b>${num(z[v.id])}</b>` : dash}</span></span>`).join('')}</span></div>`).join('');
     const mark = (ok, label) => `<span class="m ${ok ? 'c-green' : 'c-red'}" role="img" aria-label="${label}${ok ? 'да' : 'нет'}">${SM.icon(ok ? 'check' : 'x')}</span>`;
-    const crit = P2.criteria.map((c) => `<div class="crit"><span>${c.text}</span>${vs.map((v) => mark(c[v.id], cmp ? v.name + ': ' : '')).join('')}</div>`).join('');
+    const crit = P2.criteria.map((c) => `<div class="crit"><span>${c.text}</span>${vs.map((v) => (hasPack(v) ? mark(c[v.id], cmp ? v.name + ': ' : '') : `<span class="m na" title="Пэкшот не отмечен">—</span>`)).join('')}</div>`).join('');
     return blk(cmp ? 's12' : 's6', 'pack', 'grid', 'c-violet', 'Анализ пэкшота', '',
-      'Плотность взглядов — сколько внимания получает зона с учётом её площади. Засечка на полосе — порог 2,5: правее него зона работает. Цвет полосы совпадает с рамкой зоны на кадре.',
-      `<div class="pack">
+      'Тепловая карта на кадре пэкшота: красный — куда смотрит большинство. Плотность взглядов — сколько внимания получает зона с учётом её площади. Засечка на полосе — порог 2,5: правее него зона работает. Проверку пэкшота пока проводят наши аналитики.',
+      `${cmp ? `<p class="hint pack-for">${vs.filter((v) => !hasPack(v)).map((v) => `У ${v.name.replace('Версия', 'версии')} пэкшот не отмечен — отметьте его на полосе зон этой версии над графиком. `).join('')}Кадр: ${pv.name}</p>` : ''}${ps.length > 1 ? `<div class="seg pack-seg" id="packSeg" role="group" aria-label="Пэкшот">${ps.map((z, i) => `<button type="button" data-pk="${i}" aria-pressed="${i === state.packI}">${z.name} · ${clockS(z.from)}–${clockS(z.to)}</button>`).join('')}</div>` : ''}
+      <div class="pack">
         <div class="pack-frame"><canvas id="packCanvas" width="1280" height="720"></canvas>
           ${P2.zones.map((z) => `<div class="aoi" data-aoi="${z.id}" style="--c:${ZC[z.id]};left:${z.box[0] * 100}%;top:${z.box[1] * 100}%;width:${z.box[2] * 100}%;height:${z.box[3] * 100}%"></div>`).join('')}
         </div>
@@ -368,7 +523,9 @@
   }
   function wirePack(vs) {
     const box = $('#b-pack'); if (!box) return;
-    SM.drawFrame(box.querySelector('#packCanvas').getContext('2d'), 1280, 720, R.packshot.t, vs[0].id);
+    if (!box.querySelector('#packCanvas')) return;
+    drawHeat(box.querySelector('#packCanvas'), packT(vs), packVid(vs).id); // where people look on the packshot
+    box.querySelector('#packSeg')?.addEventListener('click', (e) => { const b = e.target.closest('[data-pk]'); if (!b) return; state.packI = +b.dataset.pk; rerenderPack(); });
     box.querySelectorAll('[data-zone]').forEach((r) => {
       const a = box.querySelector(`[data-aoi="${r.dataset.zone}"]`);
       r.addEventListener('mouseenter', () => a.classList.add('hot'));
@@ -382,13 +539,14 @@
       ['Сила эмоций, перцентиль', (v) => v.p.arousal, 'max'],
       ['Знак эмоций, перцентиль', (v) => v.p.valence, 'max'],
       ['Когнитивная нагрузка, перцентиль', (v) => v.p.load, 'min'],
-      ['Радость к норме', (v) => ratio(v, 'happy'), 'max', (x) => '×' + x.toFixed(2).replace('.', ',')],
-      ['Раздражение к норме', (v) => ratio(v, 'anger'), 'min', (x) => '×' + x.toFixed(2).replace('.', ',')],
-      ['Внимание к логотипу', (v) => R.packshot.zones.find((z) => z.id === 'logo')[v.id], 'max', (x) => x.toFixed(2).replace('.', ',')],
+      ['Радость к норме', (v) => ratio(v, 'happy'), 'max', vsNorm],
+      ['Раздражение к норме', (v) => ratio(v, 'anger'), 'min', vsNorm],
+      ['Внимание к логотипу', (v) => (hasPack(v) ? R.packshot.zones.find((z) => z.id === 'logo')[v.id] : null), 'max', (x) => (x === null ? '—' : x.toFixed(2).replace('.', ','))],
     ];
     const score = Object.fromEntries(vs.map((v) => [v.id, 0]));
     const body = rows.map(([l, f, best, fmt = (x) => x]) => {
-      const vals = vs.map(f); const b = best === 'max' ? Math.max(...vals) : Math.min(...vals);
+      const vals = vs.map(f), real = vals.filter((x) => x !== null);
+      const b = real.length < 2 ? undefined : best === 'max' ? Math.max(...real) : Math.min(...real);
       vs.forEach((v, i) => { if (vals[i] === b) score[v.id]++; });
       return `<tr><td>${l}</td>${vals.map((x) => `<td class="${x === b ? 'best' : ''}">${fmt(x)}</td>`).join('')}</tr>`;
     }).join('');
@@ -442,20 +600,28 @@
     }
     return blk('s6', `ans-${R.answers.flatMap((g) => g.qs).indexOf(x)}`, '', '', x.text, '', '', sub + body);
   }
-  const answers = () => R.answers.map((g) => `<h2 class="ans-group">${g.label}</h2>${g.qs.map(answerCard).join('')}`).join('');
+  // MVP: only the screener, the survey comes back once it is part of the setup
+  const answers = () => R.answers.filter((g) => g.label === 'Скринер').map((g) => `<h2 class="ans-group">${g.label}</h2>${g.qs.map(answerCard).join('')}`).join('');
 
   /* ---------- render ---------- */
+  let curVs = [];
+  function rerenderPack() {
+    const old = $('#b-pack'); if (!old) return;
+    old.outerHTML = packshot(curVs); wirePack(curVs);
+  }
+  bento.addEventListener('click', (e) => { const ex = e.target.closest('[data-ex]'); if (ex) { e.stopPropagation(); openEx(ex); } });
+  bento.addEventListener('click', (e) => { if (e.target.closest('[data-topack]')) { const d = $('#b-dyn'); d.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }); d.querySelector('[data-z]')?.focus({ preventScroll: true }); } });
   function render() {
-    cancelAnimationFrame(heatRaf); heatRaf = null;
+    cancelAnimationFrame(heatRaf); heatRaf = null; closeZ?.(); closeEx?.();
     $('#tip').classList.remove('show');
     if (state.tab === 'ans') {
       bento.innerHTML = answers();
     } else if (state.tab === 'cmp') {
-      const vs = R.videos.map((v) => get(v.id));
+      const vs = R.videos.map((v) => get(v.id)); curVs = vs;
       bento.innerHTML = comparison(vs) + profile(vs) + dynamics(vs) + packshot(vs);
       wireDynamics(vs); wirePack(vs);
     } else {
-      const v = get(state.tab);
+      const v = get(state.tab); curVs = [v];
       bento.innerHTML = summary(v) + profile([v]) + radar(v) + dynamics([v]) + heatmaps(v) + packshot([v]);
       wireDynamics([v]); wireHeat(v); wirePack([v]);
     }
