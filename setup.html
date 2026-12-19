@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://rsms.me/">
   <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
   <link rel="icon" type="image/svg+xml" href="media/logo-icon.svg?v=2">
-  <link rel="stylesheet" href="css/app.css?v=74">
-  <link rel="stylesheet" href="css/setup.css?v=74">
+  <link rel="stylesheet" href="css/app.css?v=83">
+  <link rel="stylesheet" href="css/setup.css?v=83">
 </head>
 <body>
   <header class="topbar">
@@ -27,6 +27,7 @@
   <!-- ============ SETUP: a wizard of four steps ============ -->
   <main class="page setup" id="setupView">
     <nav class="steps wiz" id="wizNav" aria-label="Шаги"></nav>
+    <p class="wiz-m" id="wizM" aria-hidden="true"></p>
 
     <div class="flow">
       <!-- 1. Name and video -->
@@ -66,11 +67,11 @@
 
       <!-- 3. Audience and cost -->
       <section class="card sec wiz-sec" id="s-audience" data-step="3" hidden>
-        <div class="sec-head"><h2>Аудитория</h2><button class="icon-btn" type="button" data-explain aria-expanded="false" aria-label="Подробнее"><span data-icon="info"></span></button></div>
-        <div class="explain"><div><p id="audHelp"></p></div></div>
+        <div class="sec-head"><h2>Аудитория</h2></div>
         <div class="target">
           <div>
             <span class="label">Сколько респондентов собрать</span>
+            <p class="hint target-hint" id="nHint"></p>
           </div>
           <div class="target-ctl">
             <input type="range" id="nRange" min="50" max="1000" step="10" value="100" aria-label="Число респондентов">
@@ -99,7 +100,7 @@
     </div>
 
     <!-- Summary -->
-    <aside class="summary">
+    <aside class="summary" id="sumSheet">
       <div class="card card-pad sum-card">
         <h2 class="h-sm">Перед запуском</h2>
         <ul class="checklist" id="checklist"></ul>
@@ -109,6 +110,14 @@
       </div>
       <p class="aside-note"><span data-icon="clock"></span>Сбор занимает 1–2 дня</p>
     </aside>
+
+    <!-- phone: the bottom bar, cost and checks open as a sheet -->
+    <div class="mbar" id="mbar">
+      <button class="icon-btn mbar-back" id="mBack" type="button" aria-label="Назад"><span data-icon="back"></span></button>
+      <button class="mbar-sum" id="mSum" type="button" aria-expanded="false" aria-controls="sumSheet"><b id="mCost">—</b><small id="mState"></small></button>
+      <button class="btn btn-primary" id="mNext" type="button"></button>
+    </div>
+    <div class="sheet-scrim" id="sheetScrim" hidden></div>
   </main>
 
   <!-- ============ COLLECTION ============ -->
@@ -171,7 +180,7 @@
     </div>
   </dialog>
 
-  <script src="js/common.js?v=74"></script>
-  <script src="js/setup.js?v=74"></script>
+  <script src="js/common.js?v=83"></script>
+  <script src="js/setup.js?v=83"></script>
 </body>
 </html>

@@ -959,8 +959,8 @@
   const followMin = () => { if (!state.nTouched && state.n !== minN()) { state.n = minN(); nRange.value = state.n; nInput.value = state.n; } };
   function renderTarget() {
     const g = groupsOf(), min = minN(), vids = vidSteps().length;
-    $('#audHelp').textContent = (g ? `Рекомендуем от ${SM.fmt(min)}: видео смотрят разные группы, каждой нужно ${MIN_PER_VIDEO} человек`
-      : vids > 1 ? `Рекомендуем от ${MIN_PER_VIDEO}: все смотрят все видео по очереди` : `Рекомендуем от ${MIN_PER_VIDEO}: меньше — эмоции могут быть неустойчивыми`) + '.';
+    $('#nHint').textContent = (g ? `Рекомендуем от ${SM.fmt(min)}: видео смотрят разные группы, каждой нужно ${MIN_PER_VIDEO} человек`
+      : vids > 1 ? `Рекомендуем от ${MIN_PER_VIDEO}: все смотрят все видео по очереди` : `Рекомендуем от ${MIN_PER_VIDEO}: меньше — эмоции могут быть неустойчивыми`);
     const low = state.n < min, w = $('#nWarn');
     w.hidden = !low;
     if (low) w.innerHTML = `${SM.icon('alert')}<span>Меньше рекомендуемого. Результаты по эмоциям могут быть неустойчивыми</span><button class="link-btn" type="button" data-setmin>Поставить ${SM.fmt(min)}</button>`;
@@ -1050,6 +1050,7 @@
     $('#checklist').innerHTML = ok && !warns.length ? `<li class="ok"><span class="c">${SM.icon('check')}</span><span>Всё готово, можно запускать</span></li>`
       : items.map((i) => li(i, '')).join('') + warns.map((i) => li(i, 'warn')).join('');
     $('#launchBtn').setAttribute('aria-disabled', String(!ok));
+    if ($('#mNext').innerHTML) syncBar();
     const none = !state.videos.length, dash = '<b class="dash">—</b>';
     $('#costBox').innerHTML = none ? `
       <div class="cost-row"><span>Респонденты</span>${dash}</div>
@@ -1098,7 +1099,32 @@
     const nb = $('#wizNext'), b = STEPS[state.wstep] && blockerFor(state.wstep + 1);
     nb.disabled = !!b; nb.title = b ? b.text : '';
     $('#wizWhy').textContent = b ? b.text : ''; $('#wizWhy').hidden = !b;
+    syncBar();
   }
+  /* phone: one bar at the bottom. Next on steps 1–3, launch on the last one; the sum opens the checks */
+  function syncBar() {
+    const last = !STEPS[state.wstep], mn = $('#mNext'), { items, warns, ok } = checks();
+    if (last) { mn.innerHTML = `${SM.icon('rocket')}Запустить`; mn.disabled = false; mn.setAttribute('aria-disabled', String(!ok)); }
+    else { mn.innerHTML = `Далее${SM.icon('chevron')}`; mn.disabled = $('#wizNext').disabled; mn.removeAttribute('aria-disabled'); }
+    $('#mBack').hidden = state.wstep === 1;
+    $('#mCost').textContent = state.videos.length ? rub(costOf().total) : 'Стоимость —';
+    const k = items.length + warns.length;
+    $('#mState').textContent = state.wstep < 4 && $('#wizNext').disabled ? $('#wizWhy').textContent : k ? `${k} ${SM.plural(k, 'замечание', 'замечания', 'замечаний')} перед запуском` : 'Всё готово к запуску';
+    $('#mState').classList.toggle('todo', !!(state.wstep < 4 && $('#wizNext').disabled) || !!k);
+    const cur = STEPS[state.wstep - 1];
+    $('#wizM').textContent = `Шаг ${state.wstep} из ${STEPS.length} · ${cur.title}`;
+  }
+  const sheet = $('#sumSheet'), scrim = $('#sheetScrim');
+  const setSheet = (open) => {
+    sheet.classList.toggle('open', open); scrim.hidden = !open; $('#mSum').setAttribute('aria-expanded', open);
+    document.documentElement.classList.toggle('sheet-lock', open);
+  };
+  $('#mSum').addEventListener('click', () => setSheet(!sheet.classList.contains('open')));
+  scrim.addEventListener('click', () => setSheet(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.classList.contains('open')) setSheet(false); });
+  sheet.addEventListener('click', (e) => { if (e.target.closest('[data-gostep]')) setSheet(false); });
+  $('#mBack').addEventListener('click', () => goStep(state.wstep - 1));
+  $('#mNext').addEventListener('click', () => (STEPS[state.wstep] ? tryStep(state.wstep + 1) : $('#launchBtn').click()));
   function renderNav() {
     renderNext();
     const html = `<ol class="wiz-list">${STEPS.map(({ n, title }) => {

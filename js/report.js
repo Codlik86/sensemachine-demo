@@ -212,7 +212,8 @@
   }
 
   /* ---------- dynamics ---------- */
-  const W = 1200, H = 214, PL = 8, PR = 8, PT = 10, PB = 26, CW = W - PL - PR, CH = H - PT - PB;
+  // on a phone the chart is drawn narrower, so it keeps its height and its labels stay readable
+  const W = matchMedia('(max-width: 760px)').matches ? 560 : 1200, H = 214, PL = 8, PR = 8, PT = 10, PB = 26, CW = W - PL - PR, CH = H - PT - PB;
   const xi = (i) => PL + (i / (R.duration - 1)) * CW;
   // a zone border sits between two seconds
   const bx = (t) => (t <= 0 ? PL : t >= R.duration ? W - PR : (xi(t - 1) + xi(t)) / 2);
@@ -280,7 +281,7 @@
     const series = seriesOf(vs);
     const { path } = lines(series);
     const zs = many ? [] : zonesOf[vs[0].id];
-    const ticks = [0, 5, 10, 15, 20, 25, 29];
+    const ticks = W < 800 ? [0, 10, 20, 29] : [0, 5, 10, 15, 20, 25, 29];
     const svg = `<svg class="chart" id="dynSvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Динамика по секундам">
       ${zs.slice(1).map((z) => `<line class="zsep" x1="${bx(z.from)}" x2="${bx(z.from)}" y1="${PT}" y2="${PT + CH}"/>`).join('')}
       ${zs.filter((z) => z.pack).map((z) => `<rect class="zpack" x="${bx(z.from)}" y="${PT}" width="${bx(z.to) - bx(z.from)}" height="${CH}"/>`).join('')}

@@ -293,3 +293,6 @@ button.badge-todo { border: 0; cursor: pointer; }
 button.badge-todo:hover { background: #fef08a; }
 button.badge-todo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .badge-todo[hidden] { display: none; }
+.toasts { width: max-content; max-width: calc(100vw - 24px); }
+.toast { white-space: nowrap; }
+.toast > span { white-space: normal; }

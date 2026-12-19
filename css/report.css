@@ -461,3 +461,26 @@ svg.chart.radar { flex: 1 1 0; min-height: 300px; height: auto; width: 100%; }
 .na { color: var(--faint); font-weight: 500; }
 .crit .m.na { display: inline-grid; place-items: center; background: none; color: var(--faint); }
 .pack-for { margin: 0 2px 10px; }
+
+/* ===== Phone: the report fits the screen, nothing scrolls sideways ===== */
+@media (max-width: 760px) {
+  .dyn-wrap { overflow: visible; padding: 12px 10px 10px; }
+  .dyn-wrap > svg.chart, .dyn-wrap .chart, .dyn-wrap > .frames { width: 100%; margin: 0; }
+  .dyn-wrap > .frames { grid-template-columns: repeat(5, 1fr); margin-top: 8px; }
+  .dyn-wrap > .frames img:nth-child(even) { display: none; }
+  .zstrip { height: 30px; }
+  .zone-b { height: 30px; padding: 0 4px; font-size: var(--t-xs); }
+  .zstats { height: 34px; }
+  .zs small { font-size: 10px; }
+  .zs:has(.zs-v + .zs-v) { grid-template-columns: auto; }
+  /* segmented controls scroll sideways without clipping the selected one */
+  .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .seg::-webkit-scrollbar { display: none; }
+  .seg button { flex: none; }
+  .dyn-tools { gap: 8px; }
+  .pack-empty { flex-wrap: wrap; align-items: flex-start; }
+  .pack-empty > div { flex: 1 1 200px; }
+  .pack-empty .btn { margin-left: 0; width: 100%; justify-content: center; }
+}
+@media (max-width: 760px) { .heat-scale { white-space: nowrap; } .heat-scale i { width: 64px; } }
+@media (max-width: 760px) { .zone-b.pack svg { display: none; } .zone-b .vdot { width: 6px; height: 6px; } }
