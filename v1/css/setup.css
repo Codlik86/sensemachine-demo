@@ -916,3 +916,4 @@ body:has(dialog[open]) .mbar { visibility: hidden; }
 .flat-survey > .q-list { margin: 0; }
 .flat-survey .sc-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .flat-survey .sc-add .spacer { flex: 1; }
+#wizNav .ol { gap: 8px; } /* no plus between blocks here, so no room is kept for it */
