@@ -78,10 +78,9 @@
         { id: 'logo', label: 'Логотип', box: [0.09, 0.08, 0.22, 0.13], a: 0.9, b: 1.8 },
       ],
       criteria: [
-        { text: 'Вовлечение растёт к офферу', a: false, b: true },
-        { text: 'Не больше трёх зон', a: true, b: true },
-        { text: 'Голос дублирует экран', a: true, b: true },
-        { text: 'Логотип заметен', a: false, b: false },
+        { text: 'Не больше трёх ключевых зон', a: true, b: true },
+        { text: 'Вовлечение растёт', a: false, b: true },
+        { text: 'Голос за кадром дублирует картинку', a: true, b: true },
       ],
     },
     mean,
@@ -147,6 +146,6 @@
     ] }];
     const density = { claim1: 2.1, claim2: 2.84, screen: 1.2, logo: 2.62 };
     R.packshot.zones.forEach((z) => { z.a = density[z.id]; });
-    R.packshot.criteria.forEach((c, i) => { c.a = [true, true, false, true][i]; });
+    R.packshot.criteria.forEach((c, i) => { c.a = [true, true, false][i]; });
   }
 })();

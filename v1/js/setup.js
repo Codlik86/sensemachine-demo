@@ -1,7 +1,11 @@
-/* Study setup: one linear page, autosaved. */
+/* Study setup: one page of blocks (version 1), autosaved. The list on the left goes to a block. */
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
-  const BALANCE = 1250;
+  const BALANCE = 250000; // ₽
+  /* mock prices until the real calculation is agreed with Stepan */
+  const PRICE = { view: 290, recruit: 350, perQuestion: 0.03, maxLong: 0.3 };
+  const MIN_PER_VIDEO = 100;
+  const rub = (n) => `${SM.fmt(Math.round(n))} ₽`;
   const VIDEO_TYPES = ['Рекламное видео', 'Аниматик', 'Другое'];
   const FILE_POOL = [
     { file: 'sber_ldsp_30s_A.mp4', name: 'Версия А', dur: 30, v: 'a' },
@@ -23,15 +27,18 @@
     device: { label: 'Устройство', type: 'single', text: 'Укажите, пожалуйста, с какого устройства вы открыли это задание?', icon: 'device', options: ['ПК / ноутбук', 'Смартфон', 'Планшет'] },
     income: { label: 'Доход', type: 'single', text: 'Как бы вы охарактеризовали уровень ваших доходов?', icon: 'coin', options: ['Не хватает денег даже на еду', 'Хватает на еду, но покупка одежды проблематична', 'Денег хватает на еду, одежду и мелкую бытовую технику, но покупка товаров длительного пользования затруднительна', 'Могу позволить себе товары длительного пользования, но покупка новой машины пока невозможна', 'Могу позволить себе практически всё, кроме покупки квартиры или дачи', 'Могу позволить себе всё, в том числе покупку квартиры или дачи'] },
   };
+  /* one way to collect: your own link, our panel, or one external panel */
   const SOURCES = [
-    { id: 'own', name: 'Своя ссылка', sub: 'Ваша аудитория', tile: ['#dbeafe', '#2b7fff'], mark: 'link', panel: false },
-    { id: 'yandex', name: 'Яндекс Задания', sub: 'Вся Россия', tile: ['#fff1cc', '#c78a00'], mark: 'Я', panel: true },
-    { id: 'onin', name: 'OnIn', sub: 'Панель', tile: ['#e0f5f4', '#00bba7'], mark: 'On', panel: true },
-    { id: 'tiburon', name: 'Tiburon', sub: 'Панель', tile: ['#e4f1fd', '#00a6f4'], mark: 'T', panel: true },
-    { id: 'omi', name: 'OMI', sub: 'Панель', tile: ['#fce8f1', '#f6339a'], mark: 'O', panel: true },
-    { id: 'ipsos', name: 'Ipsos', sub: 'Панель, мир', tile: ['#e5f6ee', '#7ccf00'], mark: 'Ip', panel: true },
-    { id: 'cint', name: 'Cint', sub: 'Панель, мир', tile: ['#fdeee3', '#ff6900'], mark: 'C', panel: true },
-    { id: 'anketolog', name: 'Анкетолог', sub: 'Панель', tile: ['#f0eafd', '#c27aff'], mark: 'А', panel: true },
+    { id: 'own', name: 'Своя ссылка', sub: 'Рассылаете сами', tile: ['#dbeafe', '#2b7fff'], icon: 'link' },
+    { id: 'sm', name: 'Панель SenseMachine', sub: 'Соберём за вас', tile: ['#e0f5f4', '#00bba7'], icon: 'users' },
+    { id: 'panel', name: 'Внешняя панель', sub: 'Яндекс Задания, OMI и другие', tile: ['#f0eafd', '#c27aff'], icon: 'globe' },
+  ];
+  const PANELS = [
+    { id: 'yandex', name: 'Яндекс Задания', tile: ['#fff1cc', '#c78a00'], mark: 'Я' },
+    { id: 'onin', name: 'OnIn', tile: ['#e0f5f4', '#00bba7'], mark: 'On' },
+    { id: 'tiburon', name: 'Tiburon', tile: ['#e4f1fd', '#00a6f4'], mark: 'T' },
+    { id: 'omi', name: 'OMI', tile: ['#fce8f1', '#f6339a'], mark: 'O' },
+    { id: 'anketolog', name: 'Анкетолог', tile: ['#f0eafd', '#c27aff'], mark: 'А' },
   ];
 
   let uid = 1;
@@ -113,10 +120,10 @@
 
   const state = {
     name: '', videos: [], threshold: 25, shuffle: true,
-    screener: [q(TEMPLATES.gender, 'gender'), q(TEMPLATES.age, 'age')],
+    screener: [],
     /* ordered, movable part of the path. video: { vid, qs } · survey: { name, qs } */
-    steps: [{ id: uid++, kind: 'survey', name: 'Опрос', qs: [{ id: uid++, type: 'scale', text: 'Насколько вам понравилось видео?', options: [], scale: { ...newScale(), from: 'Совсем не понравилось', to: 'Очень понравилось' } }] }],
-    n: 200, sources: new Set(['own']), redirects: {}, openQ: null,
+    steps: [], // the survey is optional: none until the person adds one on step 4
+    n: 100, nTouched: false, source: 'own', panel: null, redirects: {}, openQ: null, wstep: 1,
   };
 
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -190,10 +197,11 @@
   const addVideo = (src, to = null) => {
     const v = { id: uid++, ...src, type: VIDEO_TYPES[0], progress: 0 };
     state.videos.push(v);
+    const extra = false; // on one page a new video goes with the others
     // from the button under the path: to the end, where the button is.
     // from the upload area: after the last video, so the closing survey stays last
     const at = to ?? state.steps.findLastIndex((x) => x.kind === 'video') + 1;
-    state.steps.splice(at, 0, { id: uid++, kind: 'video', vid: v.id, qs: [] });
+    state.steps.splice(at, 0, { id: uid++, kind: 'video', vid: v.id, qs: [], extra });
     renderVideos(); renderPath(); touch();
     const tick = setInterval(() => {
       v.progress = Math.min(1, v.progress + 0.12 + Math.random() * 0.1);
@@ -334,6 +342,20 @@
     </li>`;
   }
 
+  /* step 4 shows only what was added there: a survey, a video with its questions.
+     A video from step 1 shows up once it has questions */
+  const extraSteps = () => state.steps.filter((st) => st.kind === 'survey' || st.extra || st.qs.length);
+  /* step 2: who sees which video. The same condition the card had in the path, nothing new */
+  function videoCondHTML(st) {
+    const v = videoOf(st), ready = v.progress >= 1;
+    return `<div class="vc step-card on-tile" data-sid="${st.id}">
+      <div class="sc-head"><span class="thumb">${ready ? `<img alt="" src="${thumbOf(v)}">` : ''}</span>
+        <span class="sc-text"><b>${esc(v.name) || 'Без названия'}</b><small>${st.cond ? 'Видят те, кто подходит под условие' : 'Видят все, кто прошёл скринер'}</small></span>
+        ${st.cond ? '' : condButton(st)}</div>
+      ${st.cond ? `<div class="sc-body">${condTile(st)}</div>` : ''}
+    </div>`;
+  }
+
   const qList = (items, g) => (items.length ? `<ol class="q-list">${items.map((x) => qHTML(x, g)).join('')}</ol>` : '');
 
   /* one movable step: its card holds everything that travels with it */
@@ -341,15 +363,15 @@
     const v = st.kind === 'video' && videoOf(st), ready = v && v.progress >= 1;
     const head = v
       ? `<span class="thumb">${ready ? `<img alt="" src="${thumbOf(v)}">` : ''}</span>
-         <span class="sc-text"><b>${esc(v.name) || 'Без названия'}</b><small>${ready ? `Видео · ${clock(v.dur)}` : 'Загружается…'}</small></span>`
+         <span class="sc-text"><b>${esc(v.name) || 'Без названия'}</b><small>${ready ? `Видео · ${clock(v.dur)}${st.cond ? ' · по условию' : ''}` : 'Загружается…'}</small></span>`
       : `<span class="sc-text vid-name"><input value="${esc(st.name)}" data-sname aria-label="Название опроса"></span>`;
     return `<li class="stage step-mv" data-sid="${st.id}">
       <span class="ico">${SM.icon(v ? 'film' : 'text')}</span>
       <div class="step-card on-tile">
         <div class="sc-head">${grip('Переместить шаг')}${head}${v ? '' : picButton(st)}
           <button class="btn btn-ghost btn-icon btn-sm" data-delstep aria-label="${v ? 'Удалить видео' : 'Удалить опрос'}">${SM.icon('trash')}</button></div>
-        <div class="sc-body">${picHTML(st)}${condTile(st)}${qList(st.qs, st.id)}
-          <div class="sc-add"><button class="chip-btn" data-lib="${st.id}">${SM.icon('plus')}${v ? 'Вопрос к видео' : 'Вопрос'}</button>${condButton(st)}</div></div>
+        <div class="sc-body">${picHTML(st)}${v ? '' : condTile(st)}${qList(st.qs, st.id)}
+          <div class="sc-add"><button class="chip-btn" data-lib="${st.id}">${SM.icon('plus')}${v ? 'Вопрос к видео' : 'Вопрос'}</button>${v ? '' : condButton(st)}</div></div>
       </div>
     </li>`;
   }
@@ -627,19 +649,6 @@
     const li = $(`[data-q="${x.id}"]`);
     scrollTo(li.querySelector('.opts')); (li.querySelector('[data-pct]') || li.querySelector('[data-quota]')).focus({ preventScroll: true });
   }
-  // the overview lives with the audience; every row leads to its question
-  function renderQuotas() {
-    const all = allQs().filter(canQuota), on = all.filter((x) => x.quota), off = state.screener.filter((x) => canQuota(x) && !x.quota && x.text.trim() && picksOf(x).length > 1);
-    const name = (x) => esc(x.text.trim()) || 'Новый вопрос';
-    const html = `<div class="quotas-head"><b>Квоты</b><small>${on.length ? 'Когда группа набрана, новых людей в неё не берём' : 'Сколько людей каждой группы собрать. Без квот берём всех подряд'}</small></div>
-      ${on.map((x) => `<button class="quotas-row" type="button" data-goquota="${x.id}"><span class="quotas-q">${name(x)}</span>${quotaIssue(x) ? chipHTML('Проверьте квоты') : `<span class="quotas-g">${quotaPeople(x).map((g) => `<span>${esc(groupName(g.o))} <b>${SM.fmt(g.n)}</b></span>`).join('')}</span>`}</button>`).join('')}
-      ${off.length ? `<div class="quotas-add">${off.map((x) => `<button class="chip-btn" type="button" data-goquota="${x.id}">${SM.icon('plus')}<span>${name(x)}</span></button>`).join('')}</div>` : ''}`;
-    const box = $('#quotas'); if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
-  }
-  $('#quotas').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-goquota]'); if (b) openQuota(allQs().find((x) => x.id === +b.dataset.goquota));
-  });
-
   /* ---------- what is still empty ---------- */
   function questionIssue(x) {
     const noText = !x.text.trim();
@@ -673,7 +682,7 @@
   };
   // decorates the path in place: typing must not lose focus
   function markIssues() {
-    document.querySelectorAll('#path .q').forEach((li) => {
+    document.querySelectorAll('.path .q').forEach((li) => {
       const item = listOf(li.dataset.g)?.find((x) => x.id == li.dataset.q); if (!item) return;
       const open = state.openQ === item.id, is = shownIssue(item);
       const tags = li.querySelector('.q-tags'), old = tags.querySelector('[data-todo]');
@@ -690,17 +699,20 @@
       if (!on) old?.remove();
       else if (!old) (head.querySelector('[data-pic], [data-delstep]') || head.lastElementChild).insertAdjacentHTML(head.matches('.sc-head') ? 'beforebegin' : 'afterend', chipHTML('Нет вопросов'));
     };
-    emptyHead($('#path .stage-head'), !state.screener.length);
+    // an empty screener is told once, by the badge in the step header
     state.steps.forEach((st) => { const h = $(`[data-sid="${st.id}"] .sc-head`); if (h) emptyHead(h, st.kind === 'survey' && !st.qs.length); });
     const opened = ownerByKey(state.openQ), dead = $('.q.open [data-dead], .cond-tile.open [data-dead]');
     if (dead && opened?.cond) dead.hidden = !condDead(opened);
     $('#pathNote').hidden = !someSeeNothing();
-    const n = pathIssues().length, b = $('#pathTodo');
-    b.hidden = !n; b.lastElementChild.textContent = `Осталось заполнить: ${n}`;
-    renderOutline();
+    const n = issuesOn(2), b = $('#pathTodo');
+    b.hidden = !n; b.lastElementChild.textContent = state.screener.length ? `Осталось заполнить: ${n}` : 'Нужен хотя бы один вопрос';
+    renderNav();
   }
-  function goToIssue() {
-    const first = pathIssues()[0]; if (!first) return false;
+  // which wizard step holds an issue
+  const issueStep = (i) => (i.step === 'screener' || (i.q && state.screener.includes(i.q)) || (i.cond && i.cond.kind === 'video') ? 2 : 4);
+  function goToIssue(only) {
+    const first = pathIssues().find((i) => !only || issueStep(i) === only); if (!first) return false;
+    if (state.wstep !== issueStep(first)) goStep(issueStep(first), true);
     if (first.cond) { state.openQ = openKey(first.cond); renderPath(); }
     if (first.q) { first.q.seen = true; state.openQ = first.q.id; renderPath(); }
     const box = first.cond ? $(`[data-sid="${first.cond.id}"] .cond-tile`) : first.q ? $(`[data-q="${first.q.id}"]`) : $(`[data-lib="${first.step}"]`);
@@ -709,7 +721,7 @@
     (first.cond ? badRule(first.cond) : first.q && questionIssue(first.q).onlyCond ? badRule(first.q) : first.q && questionIssue(first.q).onlyQuota ? box.querySelector('[data-pct]') || box.querySelector('[data-quota]') : first.q ? [...box.querySelectorAll('[data-k="text"], .opt:not(.opt-img) [data-opt]')].find((i) => !i.value.trim()) || box.querySelector('[data-addimg]') || box.querySelector('[data-rule]') || box.querySelector('[data-addopt]') : box)?.focus({ preventScroll: true });
     return true;
   }
-  $('#pathTodo').addEventListener('click', goToIssue);
+  $('#pathTodo').addEventListener('click', () => goToIssue(2));
 
   let lastOpen = null;
   function renderPath() {
@@ -722,29 +734,28 @@
     }
     lastOpen = state.openQ;
     const usedTpl = new Set(state.screener.map((x) => x.tpl).filter(Boolean));
+    const vids = state.steps.filter((st) => st.kind === 'video');
+    const nq = state.screener.length;
+    // the same list is drawn by step: 2 is the screener and who sees what, 4 is everything after the camera
     $('#path').innerHTML = `
       <li class="stage">
         <span class="ico">${SM.icon('filter')}</span>
-        <div class="stage-head"><h3>Скринер</h3></div>
+        <div class="stage-head" id="scrHead"><h3>Скринер</h3></div>
         ${qList(state.screener, 'screener')}
         <div class="add-row">
           ${Object.entries(TEMPLATES).map(([k, t]) => `<button class="chip-btn tpl" data-tpl="${k}" aria-pressed="${usedTpl.has(k)}" title="${usedTpl.has(k) ? 'Убрать из скринера' : 'Добавить в скринер'}">${SM.icon(t.icon)}${t.label}</button>`).join('')}
           <button class="chip-btn" data-lib="screener">${SM.icon('plus')}Свой вопрос</button>
         </div>
       </li>
-      <li class="stage">
-        <span class="ico">${SM.icon('camera')}</span>
-        <div class="stage-head"><h3>Камера и калибровка</h3><span class="hint">около 40 с</span></div>
-        <div class="system-steps"><span class="badge badge-muted">Согласие на запись</span><span class="badge badge-muted">Проверка лица в кадре</span><span class="badge badge-muted">Калибровка</span></div>
-      </li>
-      ${state.videos.length ? '' : `<li class="stage step-mv">
+      ${vids.length > 1 ? `<li class="stage">
         <span class="ico">${SM.icon('film')}</span>
-        <button class="step-empty" type="button" data-addvideo><b>Загрузите видео</b><small>Оно станет отдельным шагом, к нему можно добавить вопросы</small></button>
-      </li>`}
-      ${state.steps.map(stepHTML).join('')}
-      <li class="stage">
-        <span class="ico">${SM.icon('plus')}</span>
-        <div class="add-step"><button class="chip-btn" data-addvideo="end">${SM.icon('film')}Видео</button><button class="chip-btn" data-addsurvey>${SM.icon('text')}Опрос</button></div>
+        <div class="stage-head"><h3>Условия показа видео</h3></div>
+        <div class="vc-list">${vids.map(videoCondHTML).join('')}</div>
+      </li>` : ''}`;
+    $('#path2').innerHTML = `
+      ${extraSteps().map(stepHTML).join('')}
+      <li class="add-only">
+        <div class="add-step">${state.steps.some((st) => st.kind === 'survey') ? '' : `<button class="chip-btn" data-addsurvey>${SM.icon('plus')}Добавить опрос</button>`}</div>
       </li>`;
     $('#shuffleRow').hidden = state.videos.length < 2;
     $('#shuffle').checked = state.shuffle;
@@ -752,6 +763,7 @@
   }
 
   const lib = $('#lib');
+  function onPath(...a) { ['#path', '#path2'].forEach((k) => $(k).addEventListener(...a)); }
   let libTarget = 'screener';
   lib.innerHTML = `<h4>Тип вопроса</h4>` + Object.entries(Q_TYPES).map(([k, t]) =>
     `<button class="menu-item" role="menuitem" data-type="${k}"><span class="ico ico-sm">${SM.icon(t.icon)}</span><span>${t.label}<small>${t.hint}</small></span></button>`).join('');
@@ -792,7 +804,7 @@
     return { arr, item: arr.find((x) => x.id == li.dataset.q), li };
   };
 
-  $('#path').addEventListener('click', (e) => {
+  onPath('click', (e) => {
     const t = e.target;
     if (t.closest('[data-tpl]')) {
       const k = t.closest('[data-tpl]').dataset.tpl;
@@ -808,6 +820,7 @@
       lib.querySelector('[data-type=open]').hidden = libTarget === 'screener'; // the screener sorts people by exact answers
       e.stopPropagation(); popAt(lib, btn); return;
     }
+    if (t.closest('[data-samplevideo]')) { addVideo(FILE_POOL[state.videos.length % FILE_POOL.length], state.steps.length); return; }
     const av = t.closest('[data-addvideo]'); if (av) { pick(av.dataset.addvideo === 'end' ? state.steps.length : null); return; }
     if (t.closest('[data-addsurvey]')) {
       addSurvey(state.steps.length); return;
@@ -860,7 +873,7 @@
       return;
     }
   });
-  $('#path').addEventListener('keydown', (e) => {
+  onPath('keydown', (e) => {
     if (e.key === 'Enter' && e.target.matches('.grow')) { e.preventDefault(); return; } // wraps, but stays one line of text
     const k = e.target.dataset.scale;
     if (k && ['Enter', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
@@ -874,7 +887,7 @@
     }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('q-row')) { e.preventDefault(); e.target.click(); }
   });
-  $('#path').addEventListener('input', (e) => {
+  onPath('input', (e) => {
     if ('sname' in e.target.dataset) { state.steps.find((x) => x.id == e.target.closest('[data-sid]').dataset.sid).name = e.target.value; touch(); return; }
     if (e.target.closest('.cond')) { if (e.target.matches('input')) condChange(e.target); return; }
     const { item, li } = findQ(e.target); if (!item) return;
@@ -888,7 +901,7 @@
     if (e.target.dataset.opt) item.options[+e.target.dataset.opt].t = e.target.value;
     touch();
   });
-  $('#path').addEventListener('change', (e) => {
+  onPath('change', (e) => {
     if (e.target.closest('.cond')) { if (e.target.matches('select')) condChange(e.target); return; }
     const { item } = findQ(e.target); if (!item) return;
     if (e.target.dataset.scale) {
@@ -927,152 +940,243 @@
   const focusOpen = () => $('.q.open [data-k="text"]')?.focus();
   const focusLastOpt = () => { const a = document.querySelectorAll('.q.open [data-opt]'); a[a.length - 1]?.focus(); };
 
-  /* ---------- 4. audience ---------- */
+  /* ---------- 3. audience and cost ---------- */
+  /* how many people: every video needs 100 viewers. Without conditions everyone sees every video
+     in turn, so 100 is enough; when videos go to different groups, each group needs its own 100.
+     A first rule until the real one is agreed with Stepan */
+  const vidSteps = () => state.steps.filter((st) => st.kind === 'video');
+  const groupsOf = () => vidSteps().filter((st) => st.cond).length;
+  // a video without a condition is one more group: everyone, besides those picked by conditions
+  const minN = () => { const g = groupsOf(), free = vidSteps().length - g; return MIN_PER_VIDEO * (g ? g + (free ? 1 : 0) : 1); };
   const nRange = $('#nRange'), nInput = $('#n');
   const setN = (v, from) => {
-    v = Math.round(v);
+    v = Math.max(0, Math.round(v));
     state.n = v;
+    if (from) state.nTouched = true;
     if (from !== 'range') nRange.value = Math.min(1000, v);
     if (from !== 'input') nInput.value = v;
-    nInput.classList.toggle('invalid', v < 100);
-    touch();
+    renderTarget(); touch();
   };
+  // until the person sets the number, it follows the recommendation
+  const followMin = () => { if (!state.nTouched && state.n !== minN()) { state.n = minN(); nRange.value = state.n; nInput.value = state.n; } };
+  function renderTarget() {
+    const g = groupsOf(), min = minN(), vids = vidSteps().length;
+    $('#nHint').textContent = (g ? `Рекомендуем от ${SM.fmt(min)}: видео смотрят разные группы, каждой нужно ${MIN_PER_VIDEO} человек`
+      : vids > 1 ? `Рекомендуем от ${MIN_PER_VIDEO}: все смотрят все видео по очереди` : `Рекомендуем от ${MIN_PER_VIDEO}: меньше — эмоции могут быть неустойчивыми`);
+    const low = state.n < min, w = $('#nWarn');
+    w.hidden = !low;
+    if (low) w.innerHTML = `${SM.icon('alert')}<span>Меньше рекомендуемого. Результаты по эмоциям могут быть неустойчивыми</span><button class="link-btn" type="button" data-setmin>Поставить ${SM.fmt(min)}</button>`;
+    nInput.classList.toggle('warn', low);
+  }
   nRange.addEventListener('input', () => setN(+nRange.value, 'range'));
   nInput.addEventListener('input', () => setN(+nInput.value || 0, 'input'));
-  nInput.addEventListener('change', () => { nInput.value = state.n; });
+  nInput.addEventListener('change', () => { if (state.n < 50) setN(50, 'input'); nInput.value = state.n; });
+  $('#nWarn').addEventListener('click', (e) => { if (e.target.closest('[data-setmin]')) { setN(minN(), 'button'); nInput.focus(); } });
 
+  /* the price: processing of each watched video, plus recruiting on our panel, a little more for a long form */
+  function costOf() {
+    const vids = vidSteps(), free = vids.filter((st) => !st.cond).length;
+    const perHead = Math.max(1, free + (vids.length > free ? 1 : 0)); // a conditional video reaches one group
+    const qs = state.steps.reduce((a, st) => a + st.qs.length, 0);
+    const longK = Math.min(PRICE.maxLong, qs * PRICE.perQuestion);
+    const views = state.n * perHead * PRICE.view, recruit = state.source === 'sm' ? state.n * PRICE.recruit : 0;
+    const total = Math.round((views + recruit) * (1 + longK) / 100) * 100;
+    return { perHead, upTo: free > 0 && vids.length > perHead, views, recruit, longK, total, perPerson: total / Math.max(1, state.n) };
+  }
+
+  const SRC_NOTE = {
+    own: 'Ссылку рассылаете сами: по своей базе, в соцсетях. Платите только за обработку видео',
+    sm: 'Соберём людей по вашему скринеру. В стоимость входят и респонденты, и обработка',
+    panel: 'Ссылку под панель сформируем. С панелью рассчитываетесь сами, мы берём только за обработку видео. Когда выборка набрана, ссылка закроется сама',
+  };
+  const tile = (t, inner) => `<span class="logo-tile" style="background:${t[0]};color:${t[1]}">${inner}</span>`;
   function renderSources() {
     $('#sources').innerHTML = SOURCES.map((s) => `
-      <button class="src" type="button" data-src="${s.id}" aria-pressed="${state.sources.has(s.id)}">
-        <span class="logo-tile" style="background:${s.tile[0]};color:${s.tile[1]}">${s.mark === 'link' ? SM.icon('link') : s.mark}</span>
-        <b>${s.name}</b>
+      <button class="src" type="button" role="radio" data-src="${s.id}" aria-checked="${state.source === s.id}" aria-pressed="${state.source === s.id}">
+        ${tile(s.tile, SM.icon(s.icon))}
+        <span class="src-t"><b>${s.name}</b><small>${s.sub}</small></span>
         <span class="tick">${SM.icon('check')}</span>
       </button>`).join('');
-    const panels = SOURCES.filter((s) => s.panel && state.sources.has(s.id));
-    $('#redirects').innerHTML = panels.map((s) => {
-      const r = state.redirects[s.id] || {};
-      const filled = ['complete', 'quota', 'screen'].filter((k) => r[k]).length;
-      return `<div class="redir on-tile" data-redir="${s.id}">
-        <div class="redir-head"><span class="logo-tile" style="background:${s.tile[0]};color:${s.tile[1]}">${s.mark}</span><b>Ссылки возврата для ${s.name}</b>
+    const p = PANELS.find((x) => x.id === state.panel);
+    const r = state.redirects[state.panel] || {};
+    const filled = ['complete', 'quota', 'screen'].filter((k) => r[k]).length;
+    renderTarget();
+    $('#sourceMore').innerHTML = `${state.source === 'panel' ? `<div class="panels" role="radiogroup" aria-label="Панель">${PANELS.map((x) => `<button class="panel-chip" type="button" role="radio" data-panel="${x.id}" aria-checked="${state.panel === x.id}">${tile(x.tile, x.mark)}${x.name}</button>`).join('')}</div>
+      ${p ? `<div class="redir on-tile" data-redir="${p.id}">
+        <div class="redir-head">${tile(p.tile, p.mark)}<b>Ссылки возврата для ${p.name}</b>
           <span class="badge ${filled === 3 ? 'c-green' : 'badge-muted'}">${filled === 3 ? 'Заполнено' : 'Можно заполнить позже'}</span></div>
         <div class="redir-grid">
-          <label class="field"><span class="hint">Досмотрел до конца</span><input class="input" data-r="complete" value="${r.complete || ''}" placeholder="https://…/complete"></label>
-          <label class="field"><span class="hint">Квота заполнена</span><input class="input" data-r="quota" value="${r.quota || ''}" placeholder="https://…/quotafull"></label>
-          <label class="field"><span class="hint">Не прошёл скринер</span><input class="input" data-r="screen" value="${r.screen || ''}" placeholder="https://…/screenout"></label>
-        </div></div>`;
-    }).join('');
+          <label class="field"><span class="hint">Досмотрел до конца</span><input class="input" data-r="complete" value="${esc(r.complete || '')}" placeholder="https://…/complete"></label>
+          <label class="field"><span class="hint">Квота заполнена</span><input class="input" data-r="quota" value="${esc(r.quota || '')}" placeholder="https://…/quotafull"></label>
+          <label class="field"><span class="hint">Не прошёл скринер</span><input class="input" data-r="screen" value="${esc(r.screen || '')}" placeholder="https://…/screenout"></label>
+        </div></div>` : ''}` : ''}`;
   }
   $('#sources').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-src]'); if (!b) return;
-    const id = b.dataset.src;
-    state.sources.has(id) ? state.sources.delete(id) : state.sources.add(id);
-    renderSources(); touch();
+    const b = e.target.closest('[data-src]'); if (!b || state.source === b.dataset.src) return;
+    state.source = b.dataset.src; renderSources(); touch();
+    $(`[data-src="${state.source}"]`).focus();
   });
-  $('#redirects').addEventListener('input', (e) => {
+  $('#sourceMore').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-panel]'); if (!b) return;
+    state.panel = b.dataset.panel; renderSources(); touch();
+    $(`[data-panel="${state.panel}"]`).focus();
+  });
+  $('#sourceMore').addEventListener('input', (e) => {
     const box = e.target.closest('[data-redir]'); if (!box) return;
     (state.redirects[box.dataset.redir] ||= {})[e.target.dataset.r] = e.target.value;
     touch();
   });
-  $('#redirects').addEventListener('focusout', () => setTimeout(() => { if (!$('#redirects').contains(document.activeElement)) renderSources(); }, 0));
+  $('#sourceMore').addEventListener('focusout', () => setTimeout(() => { if (!$('#sourceMore').contains(document.activeElement)) renderSources(); }, 0));
 
-  /* ---------- summary / checklist ---------- */
+  /* ---------- what is left before launch: only what blocks it, never the step names again ---------- */
+  const issuesOn = (n) => pathIssues().filter((i) => issueStep(i) === n).length;
   const checks = () => {
-    const ready = state.videos.filter((v) => v.progress >= 1).length;
-    const total = state.videos.length, cost = state.n * Math.max(1, total), todo = pathIssues().length;
-    return {
-      cost, ready,
-      items: [
-        { ok: !!state.name, text: 'Название', href: '#s-basics', step: 'basics' },
-        { ok: ready > 0 && ready === total, text: ready < total ? (total > 1 ? `Загружаем видео: ${ready} из ${total}` : 'Загружаем видео') : ready > 1 ? `${ready} видео загружено` : ready ? 'Видео загружено' : 'Загрузите видео', href: '#s-videos', step: 'videos' },
-        { ok: !todo, text: todo ? `Путь респондента: осталось ${todo}` : 'Путь респондента', href: '#s-path', step: 'path' },
-        { ok: state.sources.size > 0 && state.n >= 100, text: state.n < 100 ? 'Минимум 100 респондентов' : 'Аудитория и источники', href: '#s-audience', step: 'audience' },
-        { ok: cost <= BALANCE, text: cost <= BALANCE ? 'Хватает сессий' : 'Не хватает сессий', href: '#s-audience' },
-      ],
-    };
+    const ready = state.videos.filter((v) => v.progress >= 1).length, total = state.videos.length;
+    const c = costOf(), scr = issuesOn(2), srv = issuesOn(4);
+    const items = [
+      !state.name && { text: 'Назовите исследование', step: 1, focus: 'name' },
+      !total ? { text: 'Загрузите видео', step: 1 } : ready < total && { text: total > 1 ? `Загружаем видео: ${ready} из ${total}` : 'Загружаем видео', step: 1 },
+      !state.screener.length ? { text: 'Добавьте вопросы в скринер', step: 2 } : scr && { text: `Скринер: осталось заполнить ${scr}`, step: 2 },
+      state.source === 'panel' && !state.panel && { text: 'Выберите панель', step: 3 },
+      c.total > BALANCE && { text: `Не хватает ${rub(c.total - BALANCE)} на балансе`, step: 3 },
+      srv && { text: `Опрос: осталось заполнить ${srv}`, step: 4 },
+    ].filter(Boolean);
+    const warns = state.n < minN() ? [{ text: `Выборка меньше рекомендуемой (${SM.fmt(minN())})`, step: 3 }] : [];
+    return { cost: c, ready, items, warns, ok: !items.length };
   };
   function renderSummary() {
-    const { cost, items } = checks();
-    markIssues(); renderQuotas();
-    $('#checklist').innerHTML = items.map((i) => `<li class="${i.ok ? 'ok' : ''}"><span class="c">${SM.icon('check')}</span><a href="${i.href}">${i.text}</a></li>`).join('');
-    $('#launchBtn').setAttribute('aria-disabled', String(!items.every((i) => i.ok)));
-    $('#cN').textContent = SM.fmt(state.n);
-    const upTo = state.steps.some((st) => st.kind === 'video' && st.cond) ? 'до ' : ''; // not everyone gets every video
-    $('#cV').textContent = `${upTo}${Math.max(1, state.videos.length)}`;
-    $('#cost').textContent = upTo + SM.fmt(cost);
-    const left = BALANCE - cost;
-    const hint = $('#costHint');
-    hint.hidden = left >= 0;
-    hint.textContent = left >= 0 ? '' : `Не хватает ${SM.fmt(-left)} ${SM.plural(-left, 'сессии', 'сессий', 'сессий')}.`;
-    hint.classList.toggle('warn', left < 0);
+    followMin();
+    const { cost: c, items, warns, ok } = checks();
+    markIssues(); renderTarget();
+    const li = (i, cls) => `<li class="${cls}"><span class="c">${SM.icon(cls === 'warn' ? 'alert' : 'check')}</span><button class="link-btn" type="button" data-gostep="${i.step}" ${i.focus ? `data-focus="${i.focus}"` : ''}>${i.text}</button></li>`;
+    $('#checklist').innerHTML = ok && !warns.length ? `<li class="ok"><span class="c">${SM.icon('check')}</span><span>Всё готово, можно запускать</span></li>`
+      : items.map((i) => li(i, '')).join('') + warns.map((i) => li(i, 'warn')).join('');
+    $('#launchBtn').setAttribute('aria-disabled', String(!ok));
+    if ($('#mNext').innerHTML) syncBar();
+    const none = !state.videos.length, dash = '<b class="dash">—</b>';
+    $('#costBox').innerHTML = none ? `
+      <div class="cost-row"><span>Респонденты</span>${dash}</div>
+      <div class="cost-row"><span>Видео на человека</span>${dash}</div>
+      <div class="cost-row"><span>Обработка видео</span>${dash}</div>
+      <div class="cost-total"><span>Стоимость</span><b class="dash">—</b></div>
+      <p class="hint">Посчитаем, когда загрузите видео</p>` : `
+      <div class="cost-row"><span>Респонденты</span><b>${SM.fmt(state.n)}</b></div>
+      <div class="cost-row"><span>Видео на человека</span><b>${c.upTo ? 'до ' : ''}${c.perHead}</b></div>
+      <div class="cost-row"><span>Обработка видео</span><b>${rub(c.views)}</b></div>
+      ${c.recruit ? `<div class="cost-row"><span>Респонденты панели</span><b>${rub(c.recruit)}</b></div>` : ''}
+      ${c.longK ? `<div class="cost-row"><span>Длинная анкета</span><b>+${Math.round(c.longK * 100)}%</b></div>` : ''}
+      <div class="cost-total"><span>Стоимость</span><b>${c.upTo ? 'до ' : ''}<span>${rub(c.total)}</span></b></div>
+      <p class="hint">${state.source === 'panel' ? 'Оплата панели не входит, её вы платите панели напрямую. ' : ''}Зарезервируем при запуске, спишем только за тех, кто досмотрел до конца</p>`;
+    renderNav();
   }
-
   $('#checklist').addEventListener('click', (e) => {
-    if (e.target.closest('a[href="#s-path"]') && goToIssue()) e.preventDefault();
+    const b = e.target.closest('[data-gostep]'); if (!b) return;
+    const n = +b.dataset.gostep;
+    if ((n === 2 || n === 4) && goToIssue(n)) return;
+    goStep(n);
+    if (b.dataset.focus) { $('#' + b.dataset.focus).classList.add('invalid'); $('#' + b.dataset.focus).focus(); }
   });
 
-  /* ---------- outline: the blocks of the study with their questions ---------- */
-  const outline = $('#outline');
-  let olBusy = false, olActive = '', olHold = 0;
-  const olDot = (why) => (why ? `<i class="ol-dot" role="img" aria-label="${why}" title="${why}"></i>` : '');
-  const olGrip = '<button class="grip" type="button" tabindex="-1" aria-hidden="true">' + SM.icon('grip') + '</button>';
-  function renderOutline() {
-    if (olBusy) return;
-    const qs = (list, g) => (list.length ? `<ol class="ol-qs">${list.map((x) => `<li class="ol-q" data-oq="${x.id}" data-g="${g}">${olGrip}<button class="ol-go" type="button" data-go="q${x.id}"><span>${esc(x.text.trim()) || 'Новый вопрос'}</span>${olDot(shownIssue(x)?.chip)}</button></li>`).join('')}</ol>` : '');
-    const ins = (i) => `<button class="ol-ins" type="button" data-ins="${i}" aria-label="Вставить сюда видео или опрос" title="Вставить сюда">${SM.icon('plus')}</button>`;
-    const html = `<ol class="ol">
-      <li class="ol-step"><button class="ol-go" type="button" data-go="screener">${SM.icon('filter')}<span>Скринер</span>${olDot(state.screener.length ? '' : 'Нет вопросов')}</button>${qs(state.screener, 'screener')}</li>
-      ${state.videos.length ? '' : `<li class="ol-step"><button class="ol-go none" type="button" data-go="videos">${SM.icon('film')}<span>Загрузите видео</span></button></li>`}
-      ${state.steps.map((st, i) => {
-        const v = st.kind === 'video' && videoOf(st);
-        return `<li class="ol-step mv" data-os="${st.id}">${ins(i)}${olGrip}<button class="ol-go" type="button" data-go="s${st.id}">${SM.icon(v ? 'film' : 'text')}<span>${esc(v ? v.name || 'Без названия' : st.name || 'Опрос')}</span>${olDot(condFail(st) ? condChip(st) : st.kind === 'survey' && !st.qs.length ? 'Нет вопросов' : '')}</button>${qs(st.qs, st.id)}</li>`;
-      }).join('')}</ol>
-      <button class="ol-add" type="button" data-ins="${state.steps.length}">${SM.icon('plus')}Добавить</button>`;
-    if (outline.dataset.html !== html) { outline.innerHTML = html; outline.dataset.html = html; }
-    olMark(olActive);
+  /* ---------- one page: the list on the left goes to a block, nothing is locked ---------- */
+  const STEPS = [
+    { n: 1, title: 'Основное и видео', sec: 's-video', icon: 'film' },
+    { n: 2, title: 'Скринер', sec: 's-screen', icon: 'filter' },
+    { n: 4, title: 'Опрос', sec: 's-survey', icon: 'list' },
+    { n: 3, title: 'Аудитория', sec: 's-audience', icon: 'users' },
+  ];
+  const seenSteps = new Set([1, 2, 3, 4]);
+  function stepStatus(n) {
+    if (n === 1) {
+      const t = state.videos.length, ok = !!state.name && t > 0 && state.videos.every((v) => v.progress >= 1);
+      return { ok, sub: t ? `${t} видео` : 'Видео не загружено' };
+    }
+    if (n === 2) { const k = issuesOn(2), q = state.screener.length; return { ok: q > 0 && !k, todo: k, sub: k ? `Осталось: ${k}` : `${q} ${SM.plural(q, 'вопрос', 'вопроса', 'вопросов')}` }; }
+    if (n === 3) return { ok: !(state.source === 'panel' && !state.panel), todo: state.n < minN(), sub: `${SM.fmt(state.n)} ${SM.plural(state.n, 'человек', 'человека', 'человек')}` };
+    const k = issuesOn(4), q = state.steps.reduce((a, st) => a + st.qs.length, 0);
+    return { ok: !k, todo: k, sub: k ? `Осталось: ${k}` : q ? `${q} ${SM.plural(q, 'вопрос', 'вопроса', 'вопросов')}` : 'Необязательно' };
   }
-  function olMark(key) {
-    olActive = key;
-    outline.querySelectorAll('[data-go]').forEach((b) => (b.dataset.go === key ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+  const nav = $('#wizNav');
+  const renderNext = () => syncBar();
+  /* phone: one bar at the bottom with the cost and the launch; the sum opens the checks */
+  function syncBar() {
+    const mn = $('#mNext'), { items, warns, ok } = checks();
+    mn.innerHTML = `${SM.icon('rocket')}Запустить`; mn.setAttribute('aria-disabled', String(!ok));
+    $('#mBack').hidden = true;
+    $('#mCost').textContent = state.videos.length ? rub(costOf().total) : 'Стоимость —';
+    const k = items.length + warns.length;
+    $('#mState').textContent = k ? `${k} ${SM.plural(k, 'замечание', 'замечания', 'замечаний')} перед запуском` : 'Всё готово к запуску';
+    $('#mState').classList.toggle('todo', !!k);
   }
-  // the question being edited, or the block in the middle of the screen
-  function olSpy() {
-    if (performance.now() < olHold) return;
-    const seen = (el, a, b) => { const r = el.getBoundingClientRect(); return r.top < b && r.bottom > a; };
-    const open = $('#path .q.open'), y = window.innerHeight * 0.4;
-    if (open && seen(open, 120, window.innerHeight - 80)) { olMark(`q${open.dataset.q}`); return; }
-    const st = [...document.querySelectorAll('#path > [data-sid]')].find((el) => seen(el, y, y));
-    olMark(st ? `s${st.dataset.sid}` : seen($('#path > .stage'), y, y) ? 'screener' : '');
+  const sheet = $('#sumSheet'), scrim = $('#sheetScrim');
+  const setSheet = (open) => {
+    sheet.classList.toggle('open', open); scrim.hidden = !open; $('#mSum').setAttribute('aria-expanded', open);
+    document.documentElement.classList.toggle('sheet-lock', open);
+  };
+  $('#mSum').addEventListener('click', () => setSheet(!sheet.classList.contains('open')));
+  scrim.addEventListener('click', () => setSheet(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.classList.contains('open')) setSheet(false); });
+  sheet.addEventListener('click', (e) => { if (e.target.closest('[data-gostep]')) setSheet(false); });
+  $('#mNext').addEventListener('click', () => $('#launchBtn').click());
+  // blocks and what is inside them: videos, questions. A dot marks what is left to fill
+  const olText = (x) => esc(x.text.trim() || Q_TYPES[x.type].label);
+  function renderNav() {
+    renderNext();
+    const survey = state.steps.find((st) => st.kind === 'survey');
+    const qsOf = (list) => list.length ? `<ol class="ol-qs">${list.map((x) => `<li class="ol-q"><button class="ol-go" type="button" data-goq="${x.id}" ${state.openQ === x.id ? 'aria-current="true"' : ''}><span>${olText(x)}</span>${shownIssue(x) ? '<i class="ol-dot"></i>' : ''}</button></li>`).join('')}</ol>` : '';
+    const sub = (n) => {
+      if (n === 1) return state.videos.length ? `<ol class="ol-qs">${state.videos.map((v) => `<li class="ol-q"><button class="ol-go" type="button" data-gostep="1"><span>${esc(v.name)}</span></button></li>`).join('')}</ol>` : '';
+      if (n === 2) return qsOf(state.screener);
+      if (n === 4) return survey ? qsOf(survey.qs) : '';
+      return '';
+    };
+    const html = `<ol class="ol">${STEPS.map(({ n, title, icon }) => {
+      if (n === 4 && !survey) return `<li class="ol-step"><button class="ol-add" type="button" data-ol-survey>${SM.icon('plus')}Опрос</button></li>`;
+      const st = stepStatus(n), dot = st.todo || (n === 1 && !st.ok) || (n === 2 && !state.screener.length);
+      return `<li class="ol-step"><button class="ol-go" type="button" data-gostep="${n}" ${n === state.wstep ? 'aria-current="true"' : ''}>${SM.icon(icon)}<span>${title}</span>${dot ? '<i class="ol-dot"></i>' : ''}</button>${sub(n)}</li>`;
+    }).join('')}</ol>`;
+    if (nav.dataset.html !== html) { nav.innerHTML = html; nav.dataset.html = html; }
   }
-  let olRaf;
-  window.addEventListener('scroll', () => { cancelAnimationFrame(olRaf); olRaf = requestAnimationFrame(olSpy); }, { passive: true });
-  const addMenu = $('#addMenu');
-  addMenu.innerHTML = [['video', 'film', 'Видео'], ['survey', 'text', 'Опрос']].map(([k, i, l]) => `<button class="menu-item" role="menuitem" data-add="${k}"><span class="ico ico-sm">${SM.icon(i)}</span>${l}</button>`).join('');
-  let addAt = 0;
-  outline.addEventListener('click', (e) => {
-    const ins = e.target.closest('[data-ins]');
-    if (ins) { addAt = +ins.dataset.ins; e.stopPropagation(); lib.classList.remove('open'); popAt(addMenu, ins); return; }
-    const b = e.target.closest('[data-go]'); if (!b) return;
-    const key = b.dataset.go;
-    if (key[0] === 'q') { state.openQ = +key.slice(1); renderPath(); }
-    const el = key === 'videos' ? $('#s-videos') : key === 'screener' ? $('#path > .stage') : $(key[0] === 'q' ? `[data-q="${key.slice(1)}"]` : `[data-sid="${key.slice(1)}"]`);
-    olMark(key); olHold = performance.now() + 900;
-    el.scrollIntoView({ block: key[0] === 'q' && el.offsetHeight < window.innerHeight - 200 ? 'center' : 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    if (key[0] === 'q') el.querySelector('[data-k="text"]').focus({ preventScroll: true });
+  nav.addEventListener('click', (e) => {
+    const q = e.target.closest('[data-goq]');
+    if (q) { state.openQ = +q.dataset.goq; renderPath(); renderNav(); const el = $(`[data-q="${q.dataset.goq}"]`); el && scrollTo(el); return; }
+    if (e.target.closest('[data-ol-survey]')) addSurvey(state.steps.length);
   });
-  addMenu.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-add]'); if (!b) return;
-    addMenu.classList.remove('open');
-    if (b.dataset.add === 'video') pick(addAt); else addSurvey(addAt);
+  const tryStep = (n) => goStep(n);
+  function goStep(n, quiet) {
+    state.wstep = n;
+    renderPath(); renderSummary();
+    if (!quiet) {
+      const sec = $(`#${STEPS.find((x) => x.n === n).sec}`);
+      sec.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    }
+  }
+  // the block on screen is the current one in the list
+  const spy = new IntersectionObserver((es) => {
+    const vis = es.filter((x) => x.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+    if (!vis) return;
+    const n = +vis.target.dataset.step; if (n === state.wstep) return;
+    state.wstep = n; renderNav();
+  }, { rootMargin: '-90px 0px -60% 0px' });
+  document.querySelectorAll('.wiz-sec').forEach((x) => spy.observe(x));
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-explain]'); if (!b) return;
+    const box = b.closest('.wiz-sec').querySelector('.explain'), o = box.classList.toggle('open'); b.setAttribute('aria-expanded', o);
+  });
+  // the block list, links inside the path, the empty video slot
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-gostep]');
+    if (!b || b.closest('#checklist')) return;
+    goStep(+b.dataset.gostep);
   });
 
   /* ---------- launch ---------- */
   $('#launchBtn').addEventListener('click', () => {
     const { items } = checks();
-    const miss = items.find((i) => !i.ok);
+    const miss = items[0];
     if (miss) {
-      if (miss.step === 'path') { goToIssue(); return; }
-      document.querySelector(miss.href).scrollIntoView({ behavior: 'smooth', block: 'start' });
-      if (miss.step === 'basics') { nameEl.classList.add('invalid'); setTimeout(() => nameEl.focus({ preventScroll: true }), 400); }
+      if ((miss.step === 2 || miss.step === 4) && goToIssue(miss.step)) return;
+      goStep(miss.step);
+      if (miss.focus) { nameEl.classList.add('invalid'); nameEl.focus({ preventScroll: true }); }
       SM.toast(`Осталось: ${miss.text.toLowerCase()}`);
       return;
     }
@@ -1081,20 +1185,20 @@
 
   let resumed = 0; // people collected before the page was opened from the list
   function startCollection() {
-    const { cost } = checks();
+    const cost = costOf().total;
     $('#setupView').hidden = true; $('#collectView').hidden = false;
     $('#cTitle').textContent = state.name;
     const ready = state.videos.filter((v) => v.progress >= 1).length;
-    $('#cMeta').textContent = `${ready} видео · в резерве ${SM.fmt(cost)} ${SM.plural(cost, 'сессия', 'сессии', 'сессий')}${state.videos.some((v) => v.src) || resumed ? ' · отчёт в демо будет на примере Сбера' : ''}`;
+    $('#cMeta').textContent = `${ready} видео · в резерве ${rub(cost)}`;
     $('#pGoal').textContent = SM.fmt(state.n);
     window.scrollTo({ top: 0 });
     const slug = 'sm.pro/s/k7Qm2x';
-    $('#linkList').innerHTML = [...state.sources].map((id) => {
-      const s = SOURCES.find((x) => x.id === id);
-      const url = s.panel ? `https://${slug}?src=${id}&rid={RESPONDENT_ID}` : `https://${slug}`;
-      return `<div class="link-item"><div class="top"><span class="logo-tile" style="background:${s.tile[0]};color:${s.tile[1]}">${s.mark === 'link' ? SM.icon('link') : s.mark}</span><b>${s.name}</b><span class="n" data-srcn="${id}">0 человек</span></div>
+    const src = SOURCES.find((x) => x.id === state.source), p = PANELS.find((x) => x.id === state.panel);
+    const url = state.source === 'panel' ? `https://${slug}?src=${p.id}&rid={RESPONDENT_ID}` : `https://${slug}`;
+    $('#linkList').innerHTML = state.source === 'sm'
+      ? `<div class="link-item"><div class="top">${tile(src.tile, SM.icon(src.icon))}<b>${src.name}</b><span class="n" data-srcn>0 человек</span></div><p class="hint">Ссылка не нужна: собираем людей сами по вашему скринеру</p></div>`
+      : `<div class="link-item"><div class="top">${state.source === 'panel' ? tile(p.tile, p.mark) : tile(src.tile, SM.icon(src.icon))}<b>${state.source === 'panel' ? p.name : src.name}</b><span class="n" data-srcn>0 человек</span></div>
         <div class="link-url"><code>${url}</code><button class="btn btn-sm btn-icon" data-copy="${url}" aria-label="Скопировать ссылку">${SM.icon('copy')}</button></div></div>`;
-    }).join('');
     SM.store.set('study', { name: state.name, n: state.n });
     collectQ = allQs().filter((x) => x.quota).map((x) => ({ text: x.text, g: quotaPeople(x) }));
     $('#cQuotas').hidden = !collectQ.length;
@@ -1122,10 +1226,9 @@
 
   let sim, simStep;
   function simulate() {
-    const goal = state.n, reserve = checks().cost, bal = BALANCE + (resumed ? reserve : 0); // the list shows the balance without the reserve
-    const vids = state.steps.filter((st) => st.kind === 'video'), perHead = vids.reduce((a, st) => a + (st.cond ? 0.5 : 1), 0); // a conditional video reaches about half
+    const goal = state.n, c = costOf(), reserve = c.total, bal = BALANCE + (resumed ? reserve : 0); // the list shows the balance without the reserve
+    const perPerson = c.upTo ? c.perPerson * 0.85 : c.perPerson; // a conditional video does not reach everyone
     let open = resumed * 4, cam = Math.round(resumed * 1.25), scr = Math.round(resumed * 2.4), done = resumed, proc = 0, rej = 0;
-    const srcIds = [...state.sources]; const perSrc = Object.fromEntries(srcIds.map((i) => [i, 0]));
     simStep = () => {
       const add = Math.ceil(goal / 40);
       if (done < goal) {
@@ -1134,19 +1237,18 @@
         proc += Math.min(goal - done - proc, add); rej += Math.random() < 0.4 ? 1 : 0;
         const finished = Math.min(proc, Math.ceil(add * 0.9)); proc -= finished; done += finished;
       }
-      srcIds.forEach((id, i) => { perSrc[id] = Math.round(done * (i === 0 ? 0.6 : 0.4 / Math.max(1, srcIds.length - 1)) * (srcIds.length === 1 ? 1 / 0.6 : 1)); });
       $('#pDone').textContent = SM.fmt(done); renderCollectQuotas(done);
       $('#barDone').style.transform = `scaleX(${done / goal})`;
       $('#barProc').style.transform = `scaleX(${Math.min(1, (done + proc) / goal)})`;
       $('#lgDone').textContent = done; $('#lgProc').textContent = proc; $('#lgRej').textContent = rej;
       $('#fOpen').textContent = SM.fmt(open); $('#fCam').textContent = SM.fmt(cam); $('#fScr').textContent = SM.fmt(scr); $('#fDone').textContent = SM.fmt(done + proc + rej);
-      srcIds.forEach((id) => { const el = document.querySelector(`[data-srcn="${id}"]`); if (el) el.textContent = `${perSrc[id]} ${SM.plural(perSrc[id], 'человек', 'человека', 'человек')}`; });
-      const spent = Math.round(done * perHead), over = done >= goal;
-      $('#cSpent').textContent = SM.fmt(spent); $('#cReserve').textContent = SM.fmt(over ? 0 : reserve - spent);
+      const srcN = $('[data-srcn]'); if (srcN) srcN.textContent = `${SM.fmt(done)} ${SM.plural(done, 'человек', 'человека', 'человек')}`;
+      const spent = Math.min(reserve, Math.round(done * perPerson / 10) * 10), over = done >= goal;
+      $('#cSpent').textContent = rub(spent); $('#cReserve').textContent = rub(over ? 0 : reserve - spent);
       $('#balance').textContent = SM.fmt(bal - (over ? spent : reserve));
       if (over) {
         clearInterval(sim); sim = null; $('#finishSim').classList.add('pulse'); $('#pauseBtn').hidden = true;
-        SM.toast(spent < reserve ? `Сбор завершён, ${SM.fmt(reserve - spent)} ${SM.plural(reserve - spent, 'сессия вернулась', 'сессии вернулись', 'сессий вернулось')} на баланс` : 'Сбор завершён, отчёт готов');
+        SM.toast(spent < reserve ? `Сбор завершён, ${rub(reserve - spent)} вернулись на баланс` : 'Сбор завершён, отчёт готов');
       }
     };
     simStep(); sim = setInterval(simStep, 700);
@@ -1168,7 +1270,7 @@
     free.forEach((i, k) => { out[i] = mixed[k]; });
     return out;
   };
-  const bye = () => (SOURCES.some((s) => s.panel && state.sources.has(s.id)) ? 'Сейчас вернём вас на площадку.' : 'Страницу можно закрыть.');
+  const bye = () => (state.source !== 'own' ? 'Сейчас вернём вас на площадку.' : 'Страницу можно закрыть.');
   const pvScreens = () => {
     const ready = state.videos.filter((v) => v.progress >= 1);
     const ask = (x, st) => {
@@ -1288,9 +1390,10 @@
   /* ---------- reorder steps and questions: drag the grip, or arrow keys on it ---------- */
   const sortable = (el) => {
     const li = el.closest('.q') || el.closest('[data-sid]'), isQ = li.matches('.q');
-    return { li, isQ, items: isQ ? [...li.parentElement.children] : [...document.querySelectorAll('#path > [data-sid]')], arr: isQ ? listOf(li.dataset.g) : state.steps };
+    return { li, isQ, items: isQ ? [...li.parentElement.children] : [...li.parentElement.querySelectorAll(':scope > [data-sid]')], arr: isQ ? listOf(li.dataset.g) : state.steps };
   };
-  function reorder(arr, from, to) {
+  function reorder(arr, from, to, items) {
+    if (arr === state.steps && items) { const at = (i) => state.steps.findIndex((x) => x.id == items[i].dataset.sid); [from, to] = [at(from), at(to)]; }
     if (from === to) return;
     const order = () => state.steps.filter((x) => x.kind === 'video').map((x) => x.id).join();
     const was = order();
@@ -1302,23 +1405,17 @@
     }
     touch();
   }
-  $('#path').addEventListener('click', (e) => { if (e.target.closest('.grip')) e.stopImmediatePropagation(); }, true);
-  $('#path').addEventListener('keydown', (e) => {
+  onPath('click', (e) => { if (e.target.closest('.grip')) e.stopImmediatePropagation(); }, true);
+  onPath('keydown', (e) => {
     const g = e.target.closest('.grip'); if (!g || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
     const { li, isQ, items, arr } = sortable(g), from = items.indexOf(li), to = from + (e.key === 'ArrowUp' ? -1 : 1);
     if (to < 0 || to >= items.length) return;
-    reorder(arr, from, to); renderPath();
+    reorder(arr, from, to, isQ ? null : items); renderPath();
     $(isQ ? `[data-q="${li.dataset.q}"] .grip` : `[data-sid="${li.dataset.sid}"] .grip`).focus();
   });
   const pageScroll = { pos: () => window.scrollY, by: (d) => window.scrollBy(0, d), top: () => 120, bottom: () => window.innerHeight - 60 };
-  const outlineScroll = { pos: () => outline.scrollTop, by: (d) => { outline.scrollTop += d; }, top: () => outline.getBoundingClientRect().top + 16, bottom: () => outline.getBoundingClientRect().bottom - 16 };
-  $('#path').addEventListener('pointerdown', (e) => { const g = e.target.closest('.grip'); if (g && e.button === 0) drag(e, g, sortable(g), pageScroll); });
-  outline.addEventListener('pointerdown', (e) => {
-    const g = e.target.closest('.grip'); if (!g || e.button !== 0) return;
-    const li = g.closest('.ol-q') || g.closest('.ol-step'), isQ = li.matches('.ol-q');
-    drag(e, g, { li, items: isQ ? [...li.parentElement.children] : [...outline.querySelectorAll('[data-os]')], arr: isQ ? listOf(li.dataset.g) : state.steps }, outlineScroll);
-  });
+  onPath('pointerdown', (e) => { const g = e.target.closest('.grip'); if (g && e.button === 0) drag(e, g, sortable(g), pageScroll); });
   function drag(e, g, { li, items, arr }, sc) {
     const list = li.parentElement;
     if (items.length < 2) return;
@@ -1326,7 +1423,6 @@
     const from = items.indexOf(li), rects = items.map((x) => x.getBoundingClientRect());
     const h = rects[from].height + rects[1].top - rects[0].bottom, y0 = e.clientY + sc.pos();
     let to = from, y = e.clientY, raf;
-    olBusy = sc === outlineScroll;
     g.setPointerCapture(e.pointerId);
     li.classList.add('dragging'); list.classList.add('sorting');
     const place = () => {
@@ -1350,8 +1446,8 @@
       g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
       if (ev.type === 'pointercancel') { to = from; items.forEach((x) => { x.style.transform = ''; }); }
       li.classList.remove('dragging'); li.style.transform = `translateY(${to > from ? rects[to].bottom - rects[from].bottom : rects[to].top - rects[from].top}px)`;
-      reorder(arr, from, to);
-      setTimeout(() => { list.classList.remove('sorting'); olBusy = false; outline.dataset.html = ''; renderPath(); }, 200);
+      reorder(arr, from, to, li.matches('.q') ? null : items);
+      setTimeout(() => { list.classList.remove('sorting'); renderPath(); }, 200);
     };
     g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
   }
@@ -1364,8 +1460,8 @@
     $('#crumbName').textContent = state.name;
     const v = { id: uid++, ...FILE_POOL[0], name: draft ? 'Весна, 30 с' : 'Аниматик', file: draft ? 'spring_30s.mp4' : 'ny_animatic_30s.mp4', type: VIDEO_TYPES[draft ? 0 : 1], progress: 1 };
     state.videos.push(v); state.steps.unshift({ id: uid++, kind: 'video', vid: v.id, qs: [] });
-    if (!draft) { state.sources = new Set(['yandex', 'onin']); resumed = 134; $('#cWhen').textContent = 'вчера'; }
+    if (!draft) { state.source = 'panel'; state.panel = 'onin'; state.n = 200; state.nTouched = true; $('#n').value = $('#nRange').value = 200; resumed = 134; $('#cWhen').textContent = 'вчера'; }
   }
-  renderVideos(); renderPath(); renderSources(); renderSummary();
+  renderVideos(); renderSources(); goStep(1, true);
   if (resumed) startCollection();
 })();
