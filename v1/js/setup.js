@@ -760,7 +760,7 @@
       </li>` : ''}`;
     $('#path2').innerHTML = `
       ${extraSteps().map((st) => (st.kind === 'survey' ? surveyHTML(st) : stepHTML(st))).join('')}
-      ${state.steps.some((st) => st.kind === 'survey') ? '' : `<li class="add-only"><div class="add-step"><button class="chip-btn" data-addsurvey>${SM.icon('plus')}Добавить опрос</button></div></li>`}`;
+      ${state.steps.some((st) => st.kind === 'survey') ? '' : `<li class="flat-survey"><div class="sc-add"><button class="chip-btn" data-lib="new">${SM.icon('plus')}Вопрос</button></div></li>`}`;
     $('#shuffleRow').hidden = state.videos.length < 2;
     $('#shuffle').checked = state.shuffle;
     markIssues();
@@ -846,8 +846,12 @@
     }
     if (t.closest('[data-doneq]')) { state.openQ = null; renderPath(); return; }
     if (t.closest('[data-delq]')) {
-      const at = arr.indexOf(item); arr.splice(at, 1); renderPath(); touch();
-      if (item.text.trim()) SM.toast('Вопрос удалён', { label: 'Вернуть', run: () => { arr.splice(at, 0, item); renderPath(); touch(); } });
+      const at = arr.indexOf(item); arr.splice(at, 1);
+      const st = state.steps.find((k) => k.qs === arr), si = st ? state.steps.indexOf(st) : -1;
+      const drop = st?.kind === 'survey' && !arr.length && !st.cond && !st.pic; // a survey with nothing in it is no survey
+      if (drop) state.steps.splice(si, 1);
+      renderPath(); touch();
+      if (item.text.trim() || drop) SM.toast('Вопрос удалён', { label: 'Вернуть', run: () => { if (drop) state.steps.splice(si, 0, st); arr.splice(at, 0, item); renderPath(); touch(); } });
       return;
     }
     if (t.closest('[data-even]')) { item.quota = { auto: true }; touch(); $(`[data-q="${item.id}"] [data-pct]`)?.focus({ preventScroll: true }); return; }
@@ -921,6 +925,7 @@
   lib.addEventListener('click', (e) => {
     const b = e.target.closest('[data-type]'); if (!b) return;
     const type = b.dataset.type;
+    if (libTarget === 'new') { const st = { id: uid++, kind: 'survey', name: 'Опрос', qs: [] }; state.steps.push(st); libTarget = st.id; }
     const item = { id: uid++, type, text: '', options: type === 'single' || type === 'multi' ? [newOpt(), newOpt()] : [], ...(type === 'scale' && { scale: newScale() }), ...(type === 'open' && { minLen: 0 }) };
     listOf(libTarget).push(item); state.openQ = item.id;
     lib.classList.remove('open'); renderPath(); focusOpen(); touch();
@@ -1143,7 +1148,7 @@
   nav.addEventListener('click', (e) => {
     const q = e.target.closest('[data-goq]');
     if (q) { state.openQ = +q.dataset.goq; renderPath(); renderNav(); const el = $(`[data-q="${q.dataset.goq}"]`); el && scrollTo(el); return; }
-    if (e.target.closest('[data-ol-survey]')) addSurvey(state.steps.length);
+    if (e.target.closest('[data-ol-survey]')) { e.stopPropagation(); goStep(4); setTimeout(() => $('#path2 [data-lib]')?.click(), 350); }
   });
   const tryStep = (n) => goStep(n);
   function goStep(n, quiet) {
