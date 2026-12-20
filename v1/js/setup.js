@@ -358,6 +358,15 @@
 
   const qList = (items, g) => (items.length ? `<ol class="q-list">${items.map((x) => qHTML(x, g)).join('')}</ol>` : '');
 
+  /* one page: the block is already called «Опрос», so the survey needs no card, name or branch of its own */
+  function surveyHTML(st) {
+    return `<li class="flat-survey" data-sid="${st.id}">
+      ${picHTML(st)}${condTile(st)}${qList(st.qs, st.id)}
+      <div class="sc-add"><button class="chip-btn" data-lib="${st.id}">${SM.icon('plus')}Вопрос</button>${condButton(st)}
+        <span class="spacer"></span>${picButton(st)}<button class="btn btn-ghost btn-icon btn-sm" data-delstep aria-label="Удалить опрос" title="Удалить опрос">${SM.icon('trash')}</button></div>
+    </li>`;
+  }
+
   /* one movable step: its card holds everything that travels with it */
   function stepHTML(st) {
     const v = st.kind === 'video' && videoOf(st), ready = v && v.progress >= 1;
@@ -738,25 +747,20 @@
     const nq = state.screener.length;
     // the same list is drawn by step: 2 is the screener and who sees what, 4 is everything after the camera
     $('#path').innerHTML = `
-      <li class="stage">
-        <span class="ico">${SM.icon('filter')}</span>
-        <div class="stage-head" id="scrHead"><h3>Скринер</h3></div>
+      <li class="stage flat">
         ${qList(state.screener, 'screener')}
         <div class="add-row">
           ${Object.entries(TEMPLATES).map(([k, t]) => `<button class="chip-btn tpl" data-tpl="${k}" aria-pressed="${usedTpl.has(k)}" title="${usedTpl.has(k) ? 'Убрать из скринера' : 'Добавить в скринер'}">${SM.icon(t.icon)}${t.label}</button>`).join('')}
           <button class="chip-btn" data-lib="screener">${SM.icon('plus')}Свой вопрос</button>
         </div>
       </li>
-      ${vids.length > 1 ? `<li class="stage">
-        <span class="ico">${SM.icon('film')}</span>
+      ${vids.length > 1 ? `<li class="stage flat vc-stage">
         <div class="stage-head"><h3>Условия показа видео</h3></div>
         <div class="vc-list">${vids.map(videoCondHTML).join('')}</div>
       </li>` : ''}`;
     $('#path2').innerHTML = `
-      ${extraSteps().map(stepHTML).join('')}
-      <li class="add-only">
-        <div class="add-step">${state.steps.some((st) => st.kind === 'survey') ? '' : `<button class="chip-btn" data-addsurvey>${SM.icon('plus')}Добавить опрос</button>`}</div>
-      </li>`;
+      ${extraSteps().map((st) => (st.kind === 'survey' ? surveyHTML(st) : stepHTML(st))).join('')}
+      ${state.steps.some((st) => st.kind === 'survey') ? '' : `<li class="add-only"><div class="add-step"><button class="chip-btn" data-addsurvey>${SM.icon('plus')}Добавить опрос</button></div></li>`}`;
     $('#shuffleRow').hidden = state.videos.length < 2;
     $('#shuffle').checked = state.shuffle;
     markIssues();

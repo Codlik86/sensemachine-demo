@@ -907,3 +907,12 @@ textarea.grow { display: block; width: 100%; height: auto; min-height: 36px; pad
 @media (max-width: 880px) { .toasts { bottom: calc(84px + env(safe-area-inset-bottom)); } }
 body:has(dialog[open]) .mbar { visibility: hidden; }
 #path .add-row .chip-btn { padding: 0 8px; } /* one page: the templates still fit in one line */
+
+/* one page: the section title names the block, so no inner heading, icon or branch line */
+.stage.flat { padding-left: 0; }
+.stage.flat::before { display: none; }
+.stage.flat + .vc-stage { margin-top: 12px; padding-top: 20px; border-top: 1px solid var(--line); }
+.flat-survey { list-style: none; display: grid; gap: 8px; }
+.flat-survey > .q-list { margin: 0; }
+.flat-survey .sc-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.flat-survey .sc-add .spacer { flex: 1; }
