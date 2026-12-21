@@ -906,3 +906,33 @@ textarea.grow { display: block; width: 100%; height: auto; min-height: 36px; pad
 @media (max-width: 560px) { #s-survey #path > .stage::before { display: none; } }
 @media (max-width: 880px) { .toasts { bottom: calc(84px + env(safe-area-inset-bottom)); } }
 body:has(dialog[open]) .mbar { visibility: hidden; }
+
+/* matrix: two short lists side by side; in the preview a table that folds into cards on a phone */
+.mx { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; align-items: start; }
+.mx-col { display: grid; gap: 6px; min-width: 0; }
+.mx-h { font-size: var(--t-xs); color: var(--muted); }
+.mx-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+.mx-add { display: flex; gap: 8px; align-items: center; }
+.mx-add .opt-shuffle { margin-left: auto; }
+.mx-many { grid-column: 1 / -1; justify-self: start; margin-left: 0; }
+.pv-mx { width: 100%; display: grid; gap: 8px; text-align: left; --cols: minmax(110px, 1.4fr) repeat(var(--n), minmax(56px, 1fr)); }
+.pv-mx-head, .pv-mx-row { display: grid; grid-template-columns: var(--cols); align-items: center; }
+.pv-mx-head { padding: 0 var(--tile-pad, 14px); }
+.pv-mx-head span { padding: 0 4px; font-size: var(--t-sm); color: var(--muted); text-align: center; }
+.pv-mx-row { border: 0; margin: 0; min-width: 0; padding: 4px var(--tile-pad, 14px); border-radius: 12px; background: var(--tile); box-shadow: var(--shadow-tile); }
+.pv-mx-row legend { float: left; padding: 0; font-size: var(--t-sm); }
+.pv-mx-row label { display: grid; place-items: center; padding: 10px 4px; cursor: pointer; }
+.pv-mx-row label span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pv-mx-row input { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; }
+.pv-mx-row.invalid { box-shadow: 0 0 0 1px var(--red); }
+.pv-mx-row.invalid legend { color: var(--red); }
+@media (max-width: 560px) {
+  .mx { grid-template-columns: 1fr; }
+  .pv-mx { gap: 10px; }
+  .pv-mx-head { display: none; }
+  .pv-mx-row { display: block; padding: 12px 14px; }
+  .pv-mx-row legend { float: left; width: 100%; padding: 0 0 6px; font-weight: 500; }
+  .pv-mx-row legend + label { clear: left; }
+  .pv-mx-row label { display: flex; gap: 10px; justify-content: flex-start; padding: 6px 0; }
+  .pv-mx-row label span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+}

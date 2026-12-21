@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://rsms.me/">
   <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
   <link rel="icon" type="image/svg+xml" href="media/logo-icon.svg?v=2">
-  <link rel="stylesheet" href="css/app.css?v=83">
-  <link rel="stylesheet" href="css/setup.css?v=83">
+  <link rel="stylesheet" href="css/app.css?v=90">
+  <link rel="stylesheet" href="css/setup.css?v=90">
 </head>
 <body>
   <header class="topbar">
@@ -34,7 +34,7 @@
       <section class="card sec wiz-sec" id="s-video" data-step="1">
         <div class="sec-head"><h2>Название и видео</h2></div>
         <label class="field">
-          <input class="input input-lg" id="name" aria-label="Название исследования" placeholder="Название исследования, например: Сбер — видео о накоплениях" autocomplete="off">
+          <input class="input input-lg" id="name" aria-label="Название исследования" placeholder="Название исследования" autocomplete="off">
         </label>
         <span class="label videos-label">Видео</span>
         <div id="videoList" class="video-list"></div>
@@ -60,7 +60,7 @@
       <section class="card sec wiz-sec" id="s-screen" data-step="2" hidden>
         <div class="sec-head"><h2>Скринер</h2>
           <button class="badge badge-todo" id="pathTodo" type="button" hidden><i></i><span></span></button><button class="icon-btn" type="button" data-explain aria-expanded="false" aria-label="Подробнее"><span data-icon="info"></span></button></div>
-        <div class="explain"><div><p>Скринер отбирает респондентов: кто не подходит, видео не увидит. Нужен хотя бы один вопрос. Когда видео два и больше, здесь же можно задать, кому какое показать.</p></div></div>
+        <div class="explain"><div><p>Скринер отбирает респондентов: кто не подходит, видео не увидит. Нужен хотя бы один вопрос. Когда видео два и больше, здесь же можно задать условия показа: какое видео увидит каждая группа.</p></div></div>
         <p class="hint path-note" id="pathNote" hidden>При таких условиях часть людей не увидит ни одного видео. Отсейте их в скринере или оставьте одно видео без условия</p>
         <div class="path-slot" data-slot="2"><ol class="path" id="path"></ol></div>
       </section>
@@ -180,7 +180,7 @@
     </div>
   </dialog>
 
-  <script src="js/common.js?v=83"></script>
-  <script src="js/setup.js?v=83"></script>
+  <script src="js/common.js?v=90"></script>
+  <script src="js/setup.js?v=90"></script>
 </body>
 </html>

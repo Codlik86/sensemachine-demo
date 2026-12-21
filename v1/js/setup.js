@@ -19,6 +19,7 @@
     images: { label: 'Выбор изображения', icon: 'images', color: 'c-rose', hint: 'Одно или несколько изображений' },
     scale: { label: 'Шкала', icon: 'scale', color: 'c-amber', hint: TYPED_NUMBER ? 'Оценка по шкале или числом' : 'Оценка по шкале' },
     open: { label: 'Открытый вопрос', icon: 'text', color: 'c-teal', hint: 'Ответ своими словами' },
+    matrix: { label: 'Матрица', icon: 'grid', color: 'c-violet', hint: 'Вопросы с мультивыбором' },
   };
   const TEMPLATES = {
     gender: { label: 'Пол', type: 'single', text: 'Ваш пол', icon: 'user', options: ['Мужской', 'Женский'] },
@@ -330,7 +331,7 @@
             ${optMore(item, o, i)}<button class="btn btn-ghost btn-icon btn-sm" data-delopt="${i}" aria-label="Удалить вариант">${SM.icon('x')}</button>
           </div>`).join('')}
           <div class="opts-add">${imgs ? `<button class="chip-btn" type="button" data-addimg>${SM.icon('plus')}Изображения</button><button class="chip-btn" type="button" data-addtext>${SM.icon('plus')}Текстовый вариант</button>${shuffleBtn(item)}<label class="quota-switch many">Несколько ответов<span class="switch"><input type="checkbox" role="switch" data-many ${item.many ? 'checked' : ''}><span></span></span></label>` : `<button class="chip-btn" data-addopt>${SM.icon('plus')}Вариант</button>${shuffleBtn(item)}${quotaSwitch(item)}`}</div>
-          ${item.quota ? `<p class="hint quota-note" data-quota-note ${quotaNote(item) ? '' : 'hidden'}>${quotaNote(item)}</p>` : ''}</div>` : item.type === 'scale' ? scaleHTML(item.scale) : item.type === 'open' ? openHTML(item) : ''}
+          ${item.quota ? `<p class="hint quota-note" data-quota-note ${quotaNote(item) ? '' : 'hidden'}>${quotaNote(item)}</p>` : ''}</div>` : item.type === 'matrix' ? matrixHTML(item) : item.type === 'scale' ? scaleHTML(item.scale) : item.type === 'open' ? openHTML(item) : ''}
         ${item.cond ? condHTML(item) : ''}
         <div class="q-foot">
           ${condButton(item)}
@@ -340,6 +341,18 @@
         </div>
       </div>
     </li>`;
+  }
+
+  /* matrix: rows are the options (they reuse add, delete, shuffle); columns are the same answers for every row */
+  function matrixHTML(x) {
+    const field = (o, i, k, what) => `<div class="mx-item"><textarea class="input grow" rows="1" data-${k}="${i}" placeholder="${what} ${i + 1}" aria-label="${what} ${i + 1}">${esc(o.t)}</textarea><button class="btn btn-ghost btn-icon btn-sm" data-del${k}="${i}" aria-label="Удалить: ${what.toLowerCase()} ${i + 1}">${SM.icon('x')}</button></div>`;
+    return `<div class="mx">
+      <div class="mx-col"><span class="mx-h">Строки</span>${x.options.map((o, i) => field(o, i, 'opt', 'Строка')).join('')}
+        <div class="mx-add"><button class="chip-btn" data-addopt>${SM.icon('plus')}Строка</button>${shuffleBtn(x)}</div></div>
+      <div class="mx-col"><span class="mx-h">Варианты ответа</span>${x.cols.map((o, i) => field(o, i, 'col', 'Вариант')).join('')}
+        <div class="mx-add"><button class="chip-btn" data-addcol>${SM.icon('plus')}Вариант</button></div></div>
+      <label class="quota-switch many mx-many">Несколько ответов в строке<span class="switch"><input type="checkbox" role="switch" data-many ${x.many ? 'checked' : ''}><span></span></span></label>
+    </div>`;
   }
 
   /* step 4 shows only what was added there: a survey, a video with its questions.
@@ -390,7 +403,7 @@
      val: option ids for a choice, a number for a scale, text for an open answer */
   const isChoice = (x) => ['single', 'multi', 'images'].includes(x.type);
   // a respondent sees the options in a new order; pinned ones keep their place
-  const shuffleBtn = (x) => `<button class="btn btn-ghost btn-icon btn-sm opt-shuffle ${x.type === 'images' ? 'push' : ''}" type="button" data-shuffle aria-pressed="${!!x.shuffle}" title="${x.shuffle ? 'Варианты перемешиваются' : 'Перемешивать варианты'}" aria-label="Перемешивать варианты">${SM.icon('shuffle')}</button>`;
+  const shuffleBtn = (x) => `<button class="btn btn-ghost btn-icon btn-sm opt-shuffle ${x.type === 'images' ? 'push' : ''}" type="button" data-shuffle aria-pressed="${!!x.shuffle}" title="${x.type === 'matrix' ? (x.shuffle ? 'Строки перемешиваются' : 'Перемешивать строки') : x.shuffle ? 'Варианты перемешиваются' : 'Перемешивать варианты'}" aria-label="${x.type === 'matrix' ? 'Перемешивать строки' : 'Перемешивать варианты'}">${SM.icon('shuffle')}</button>`;
   const isExcl = (o) => !!(o.none || o.excl);
   // one quiet button per option: pin it, or make it exclusive. Only where it means something
   const optMore = (x, o, i) => {
@@ -427,7 +440,7 @@
       });
       if (me !== owner) groups.push({ label: me.kind === 'video' ? videoOf(me)?.name || 'Видео' : me.name || 'Опрос', qs: until(me.qs) });
     }
-    return groups.filter((g) => g.qs.length);
+    return groups.map((g) => ({ ...g, qs: g.qs.filter((x) => x.type !== 'matrix') })).filter((g) => g.qs.length);
   }
   const sourceOf = (owner, r) => sourcesFor(owner).flatMap((g) => g.qs).find((x) => x.id === r.ref);
   // a screened-out answer ends the study, so there is nothing to show after it
@@ -663,7 +676,8 @@
     const noText = !x.text.trim();
     const filled = x.options.filter((o) => optName(x, o)).length;
     const noPics = x.type === 'images' && !x.options.some((o) => o.pic);
-    const badOpts = isChoice(x) && (noPics || filled < 2 || filled < x.options.length);
+    const colsBad = x.type === 'matrix' && (x.cols.length < 2 || x.cols.some((o) => !o.t.trim()));
+    const badOpts = (isChoice(x) && (noPics || filled < 2 || filled < x.options.length)) || (x.type === 'matrix' && (!filled || filled < x.options.length || colsBad));
     const badCond = condFail(x);
     const allOut = !x.cond && x.options.length > 0 && x.options.every((o) => o.rule === 'screen');
     const badQuota = !!quotaIssue(x);
@@ -671,7 +685,7 @@
     return {
       onlyCond: !noText && !badOpts && !allOut && badCond,
       onlyQuota: !noText && !badOpts && !allOut && !badCond,
-      chip: !noText && !badOpts ? (allOut ? 'Отсеивает всех' : badCond ? condChip(x) : 'Проверьте квоты') : noText && badOpts ? 'Не заполнен' : noText ? 'Нужен текст' : noPics ? 'Нужны изображения' : filled < 2 && filled === x.options.length ? 'Нужны варианты' : filled < 2 && x.type !== 'images' ? 'Нужны варианты' : 'Пустой вариант',
+      chip: !noText && !badOpts ? (allOut ? 'Отсеивает всех' : badCond ? condChip(x) : 'Проверьте квоты') : noText && badOpts ? 'Не заполнен' : noText ? 'Нужен текст' : noPics ? 'Нужны изображения' : x.type === 'matrix' ? (!x.options.length ? 'Нужны строки' : x.cols.length < 2 ? 'Нужны варианты' : 'Пустое поле') : filled < 2 && filled === x.options.length ? 'Нужны варианты' : filled < 2 && x.type !== 'images' ? 'Нужны варианты' : 'Пустой вариант',
     };
   }
   // in page order, so "go to the first one" goes from top to bottom
@@ -727,7 +741,7 @@
     const box = first.cond ? $(`[data-sid="${first.cond.id}"] .cond-tile`) : first.q ? $(`[data-q="${first.q.id}"]`) : $(`[data-lib="${first.step}"]`);
     box.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     const badRule = (o) => { const i = Math.max(0, o.cond.rules.findIndex((r) => !ruleOk(sourceOf(o, r), r))); return box.querySelector(`[data-rule-i="${i}"] [data-cval], [data-rule-i="${i}"] [data-pick]`) || box.querySelector(`[data-rule-i="${i}"] [data-ref]`); };
-    (first.cond ? badRule(first.cond) : first.q && questionIssue(first.q).onlyCond ? badRule(first.q) : first.q && questionIssue(first.q).onlyQuota ? box.querySelector('[data-pct]') || box.querySelector('[data-quota]') : first.q ? [...box.querySelectorAll('[data-k="text"], .opt:not(.opt-img) [data-opt]')].find((i) => !i.value.trim()) || box.querySelector('[data-addimg]') || box.querySelector('[data-rule]') || box.querySelector('[data-addopt]') : box)?.focus({ preventScroll: true });
+    (first.cond ? badRule(first.cond) : first.q && questionIssue(first.q).onlyCond ? badRule(first.q) : first.q && questionIssue(first.q).onlyQuota ? box.querySelector('[data-pct]') || box.querySelector('[data-quota]') : first.q ? [...box.querySelectorAll('[data-k="text"], .opt:not(.opt-img) [data-opt], .mx [data-opt], .mx [data-col]')].find((i) => !i.value.trim()) || box.querySelector('[data-addimg]') || box.querySelector('[data-rule]') || box.querySelector('[data-addopt]') || box.querySelector('[data-addcol]') : box)?.focus({ preventScroll: true });
     return true;
   }
   $('#pathTodo').addEventListener('click', () => goToIssue(2));
@@ -874,6 +888,8 @@
       optFor = { item, o }; e.stopPropagation(); popAt(optMenu, om); return;
     }
     if (t.closest('[data-addtext]')) { item.options.push({ ...newOpt(), none: true }); renderPath(); focusLastOpt(); touch(); return; }
+    if (t.closest('[data-addcol]')) { item.cols.push(newOpt()); renderPath(); const a = document.querySelectorAll('.q.open [data-col]'); a[a.length - 1]?.focus(); touch(); return; }
+    if (t.closest('[data-delcol]')) { item.cols.splice(+t.closest('[data-delcol]').dataset.delcol, 1); renderPath(); touch(); return; }
     if (t.closest('[data-addopt]')) { item.options.push(newOpt()); renderPath(); focusLastOpt(); touch(); return; }
     if (t.closest('[data-delopt]')) {
       const at = +t.closest('[data-delopt]').dataset.delopt, [o] = item.options.splice(at, 1); renderPath(); touch();
@@ -907,6 +923,7 @@
       li.querySelector('.scale-demo [inert]').innerHTML = scaleAnswer(item.scale, 'demo');
     }
     if (e.target.dataset.opt) item.options[+e.target.dataset.opt].t = e.target.value;
+    if (e.target.dataset.col) item.cols[+e.target.dataset.col].t = e.target.value;
     touch();
   });
   onPath('change', (e) => {
@@ -926,7 +943,7 @@
     const b = e.target.closest('[data-type]'); if (!b) return;
     const type = b.dataset.type;
     if (libTarget === 'new') { const st = { id: uid++, kind: 'survey', name: 'Опрос', qs: [] }; state.steps.push(st); libTarget = st.id; }
-    const item = { id: uid++, type, text: '', options: type === 'single' || type === 'multi' ? [newOpt(), newOpt()] : [], ...(type === 'scale' && { scale: newScale() }), ...(type === 'open' && { minLen: 0 }) };
+    const item = { id: uid++, type, text: '', options: type === 'matrix' ? [newOpt(), newOpt(), newOpt()] : ['single', 'multi'].includes(type) ? [newOpt(), newOpt()] : [], ...(type === 'matrix' && { cols: [newOpt(), newOpt(), newOpt()] }), ...(type === 'scale' && { scale: newScale() }), ...(type === 'open' && { minLen: 0 }) };
     listOf(libTarget).push(item); state.openQ = item.id;
     lib.classList.remove('open'); renderPath(); focusOpen(); touch();
   });
@@ -1285,10 +1302,10 @@
     const ask = (x, st) => {
       const opts = order(x).map((o) => `<label class="${o.pic ? 'pv-img' : ''}"><input type="${isMulti(x) ? 'checkbox' : 'radio'}" name="pvq" data-oid="${o.id}" ${isMulti(x) && isExcl(o) ? 'data-none' : ''} ${o.pic && !o.t.trim() ? `aria-label="${optName(x, o)}"` : ''}>${o.pic ? `<img alt="" src="${o.pic.src}">${o.t.trim() ? `<span>${esc(o.t)}</span>` : ''}` : esc(o.t) || '—'}</label>`).join('');
       const pics = x.options.filter((o) => o.pic).length;
-      const body = x.type === 'scale' ? scaleAnswer(x.scale, 'pvq')
+      const body = x.type === 'matrix' ? matrixAnswer(x) : x.type === 'scale' ? scaleAnswer(x.scale, 'pvq')
         : x.type === 'open' ? openAnswer(x.minLen) : `${isMulti(x) ? '<p class="pv-many">Можно выбрать несколько</p>' : ''}<div class="pv-q ${pics ? 'pv-imgs' : ''}" ${pics ? `style="--cols:${pics === 4 ? 2 : Math.min(3, pics)}"` : ''}>${opts || '<p>Изображения ещё не добавлены</p>'}</div>`;
       const pic = x.pic || st?.pic; // a question's own picture replaces the survey's
-      return { q: x, owners: [st, x].filter((o) => o?.cond), html: `<div class="pv-card ${pics ? 'pv-wide' : ''}"><h2>${esc(x.text) || 'Вопрос без текста'}</h2>${pic ? `<img class="pv-pic" alt="" src="${pic.src}" width="${pic.w}" height="${pic.h}">` : ''}${body}</div>` };
+      return { q: x, owners: [st, x].filter((o) => o?.cond), html: `<div class="pv-card ${pics || x.type === 'matrix' ? 'pv-wide' : ''}"><h2>${esc(x.text) || 'Вопрос без текста'}</h2>${pic ? `<img class="pv-pic" alt="" src="${pic.src}" width="${pic.w}" height="${pic.h}">` : ''}${body}</div>` };
     };
     const watch = (v) => ({ kind: 'video', v: v?.v || 'a', html: `<div class="pv-card" style="width:100%"><div class="pv-video">${v?.src ? `<video id="pvFile" src="${v.src}" playsinline></video>` : '<canvas id="pvCanvas" width="1120" height="630"></canvas>'}</div><p>${v ? esc(v.name) : 'Видео не загружено, показываем пример'}</p></div>` });
     return [
@@ -1305,6 +1322,14 @@
       { html: `<div class="pv-card"><span class="ico c-green">${SM.icon('check')}</span><h2>Готово, спасибо!</h2><p>${bye()}</p></div>` },
     ];
   };
+  // a table on a wide screen; on a phone every row becomes a card with the answers under it
+  function matrixAnswer(x) {
+    const cols = x.cols.filter((c) => c.t.trim()), type = x.many ? 'checkbox' : 'radio';
+    return `${x.many ? '<p class="pv-many">В каждой строке можно выбрать несколько</p>' : ''}<div class="pv-mx" role="table" style="--n:${cols.length}">
+      <div class="pv-mx-head" role="row" aria-hidden="true"><span></span>${cols.map((c) => `<span>${esc(c.t)}</span>`).join('')}</div>
+      ${order(x).filter((r) => r.t.trim()).map((r) => `<fieldset class="pv-mx-row" data-row><legend>${esc(r.t)}</legend>${cols.map((c) => `<label><input type="${type}" name="pvm${r.id}"><span>${esc(c.t)}</span></label>`).join('')}</fieldset>`).join('')}
+    </div>`;
+  }
   // answers given in the preview drive the conditions, as they will for a respondent
   let pvA = {}, pvOut = false;
   const pvSay = (text, warn) => { $('#pvNote').textContent = text; $('#pvNote').classList.toggle('warn', !!warn); };
@@ -1370,6 +1395,12 @@
   function pvAnswered() {
     const stage = $('#pvStage'), number = stage.querySelector('.pv-number input'), text = stage.querySelector('.pv-open textarea'), picks = [...stage.querySelectorAll('input[name=pvq]')];
     if (number?.value && !number.reportValidity()) return false;
+    const rows = [...stage.querySelectorAll('[data-row]')], empty = rows.find((r) => !r.querySelector('input:checked'));
+    if (rows.length) {
+      rows.forEach((r) => r.classList.toggle('invalid', !r.querySelector('input:checked')));
+      if (!empty) return true;
+      pvSay('Ответьте в каждой строке', true); empty.querySelector('input').focus(); return false;
+    }
     const ok = number ? !!number.value : text ? answerLen(text.value) >= Math.max(1, +text.dataset.min) : !picks.length || picks.some((i) => i.checked);
     if (ok) return true;
     if (text) text.classList.add('invalid');
@@ -1389,6 +1420,7 @@
   });
   $('#pvStage').addEventListener('input', (e) => {
     if ($('#pvNote').classList.contains('warn')) pvSay('');
+    e.target.closest('[data-row]')?.classList.remove('invalid');
     const o = e.target.closest('.pv-open textarea'), small = o?.nextElementSibling; if (!small) { o?.classList.remove('invalid'); return; }
     small.textContent = lenHint(+o.dataset.min, o.value);
     if (!small.textContent) o.classList.remove('invalid');
