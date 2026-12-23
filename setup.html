@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://rsms.me/">
   <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
   <link rel="icon" type="image/svg+xml" href="media/logo-icon.svg?v=2">
-  <link rel="stylesheet" href="css/app.css?v=90">
-  <link rel="stylesheet" href="css/setup.css?v=90">
+  <link rel="stylesheet" href="css/app.css?v=91">
+  <link rel="stylesheet" href="css/setup.css?v=91">
 </head>
 <body>
   <header class="topbar">
@@ -60,34 +60,36 @@
       <section class="card sec wiz-sec" id="s-screen" data-step="2" hidden>
         <div class="sec-head"><h2>Скринер</h2>
           <button class="badge badge-todo" id="pathTodo" type="button" hidden><i></i><span></span></button><button class="icon-btn" type="button" data-explain aria-expanded="false" aria-label="Подробнее"><span data-icon="info"></span></button></div>
-        <div class="explain"><div><p>Скринер отбирает респондентов: кто не подходит, видео не увидит. Нужен хотя бы один вопрос. Когда видео два и больше, здесь же можно задать условия показа: какое видео увидит каждая группа.</p></div></div>
+        <div class="explain"><div><p>Скринер отбирает респондентов: кто не подходит, видео не увидит. Нужен хотя бы один вопрос. Без условий каждый посмотрит все видео. Условия показа делят людей на группы: каждая увидит своё видео, и рекомендуемое число респондентов вырастет.</p></div></div>
         <p class="hint path-note" id="pathNote" hidden>При таких условиях часть людей не увидит ни одного видео. Отсейте их в скринере или оставьте одно видео без условия</p>
         <div class="path-slot" data-slot="2"><ol class="path" id="path"></ol></div>
+        <div class="stage aud-stage">
+          <span class="ico" data-icon="users"></span>
+          <div class="stage-head"><h3>Аудитория</h3></div>
+          <div class="target">
+            <div>
+              <span class="label">Сколько респондентов собрать</span>
+              <p class="hint target-hint" id="nHint"></p>
+            </div>
+            <div class="target-ctl">
+              <input type="range" id="nRange" min="50" max="1000" step="10" value="100" aria-label="Число респондентов">
+              <input class="input num" id="n" type="number" min="50" step="10" value="100" aria-label="Число респондентов">
+            </div>
+            <p class="target-warn" id="nWarn" hidden></p>
+          </div>
+        </div>
       </section>
 
       <!-- 3. Audience and cost -->
       <section class="card sec wiz-sec" id="s-audience" data-step="3" hidden>
-        <div class="sec-head"><h2>Аудитория</h2></div>
-        <div class="target">
-          <div>
-            <span class="label">Сколько респондентов собрать</span>
-            <p class="hint target-hint" id="nHint"></p>
-          </div>
-          <div class="target-ctl">
-            <input type="range" id="nRange" min="50" max="1000" step="10" value="100" aria-label="Число респондентов">
-            <input class="input num" id="n" type="number" min="50" step="10" value="100" aria-label="Число респондентов">
-          </div>
-          <p class="target-warn" id="nWarn" hidden></p>
-        </div>
-        <span class="label sources-label">Откуда респонденты</span>
-        <div class="sources" id="sources" role="radiogroup" aria-label="Откуда респонденты"></div>
-        <div id="sourceMore"></div>
+        <div class="sec-head"><h2 id="srcHead">Откуда респонденты</h2></div>
+        <div class="sources" id="sources" role="group" aria-labelledby="srcHead"></div>
+        <p class="hint src-note" id="srcNote" aria-live="polite"></p>
       </section>
 
       <!-- 4. Extra questions, optional -->
       <section class="card sec wiz-sec" id="s-survey" data-step="4" hidden>
-        <div class="sec-head"><div><h2>Дополнительные вопросы</h2><p class="sub">Можно добавить опрос после видео</p></div>
-          <label class="shuffle" id="shuffleRow" hidden>Случайный порядок видео<span class="switch"><input type="checkbox" id="shuffle" checked><span></span></span></label></div>
+        <div class="sec-head"><div><h2>Дополнительные вопросы</h2><p class="sub">Можно добавить опрос после видео</p></div></div>
         <div class="path-slot" data-slot="4"></div>
       </section>
 
@@ -105,10 +107,11 @@
         <h2 class="h-sm">Перед запуском</h2>
         <ul class="checklist" id="checklist"></ul>
         <div class="cost" id="costBox"></div>
+        <div class="people-cost" id="peopleCost" hidden><span data-icon="users"></span><div><b>Респонденты</b><p>Цену узнаем после запуска, оплата отдельно</p></div><b class="dash">—</b></div>
         <button class="btn btn-block" id="previewBtn" type="button"><span data-icon="eye"></span>Пройти как респондент</button>
-        <button class="btn btn-primary btn-lg btn-block" id="launchBtn" type="button"><span data-icon="rocket"></span>Запустить сбор</button>
+        <button class="btn btn-primary btn-lg btn-block" id="launchBtn" type="button"><span data-icon="rocket"></span>Запустить исследование</button>
       </div>
-      <p class="aside-note"><span data-icon="clock"></span>Сбор занимает 1–2 дня</p>
+      <p class="aside-note"><span data-icon="clock"></span><span id="launchNote">Сбор начнётся не сразу: сначала подготовка</span></p>
     </aside>
 
     <!-- phone: the bottom bar, cost and checks open as a sheet -->
@@ -124,18 +127,26 @@
   <main class="page collect" id="collectView" hidden>
     <div class="collect-head">
       <div>
-        <span class="badge c-green"><span class="dot"></span>Идёт сбор</span>
+        <span class="badge c-green" id="cBadge"><span class="dot"></span>Идёт сбор</span>
         <h1 id="cTitle">Сбер — видео о накоплениях</h1>
         <p class="sub">Запущено <span id="cWhen">сегодня</span> в 14:32 · <span id="cMeta"></span></p>
       </div>
       <div class="collect-actions">
+        <button class="btn" id="editBtn" type="button" hidden>Изменить исследование</button>
         <button class="btn" id="pauseBtn" type="button">Приостановить</button>
         <button class="btn btn-primary" id="finishSim" type="button"><span data-icon="spark"></span>Показать готовый отчёт</button>
       </div>
     </div>
 
     <div class="collect-grid">
-      <section class="card card-pad progress-card">
+      <section class="card card-pad prep-card" id="prepCard" hidden>
+        <div class="card-head"><h2 class="h-sm">Подготовка</h2></div>
+        <ol class="prep-steps" id="prepSteps" aria-live="polite"></ol>
+        <div class="quote" id="quoteBox" hidden></div>
+        <button class="btn btn-primary btn-lg" id="startBtn" type="button"></button>
+      </section>
+
+      <section class="card card-pad progress-card" id="progressCard">
         <div class="card-head"><h2 class="h-sm">Прогресс</h2></div>
         <div class="big-progress">
           <div class="bp-num"><b id="pDone">0</b><span>из <span id="pGoal">200</span></span></div>
@@ -157,7 +168,7 @@
       </section>
 
       <section class="card card-pad">
-        <div class="card-head"><h2 class="h-sm">Ссылки для источников</h2></div>
+        <div class="card-head"><h2 class="h-sm">Откуда респонденты</h2></div>
         <div id="linkList" class="link-list"></div>
       </section>
     </div>
@@ -180,7 +191,7 @@
     </div>
   </dialog>
 
-  <script src="js/common.js?v=90"></script>
-  <script src="js/setup.js?v=90"></script>
+  <script src="js/common.js?v=91"></script>
+  <script src="js/setup.js?v=91"></script>
 </body>
 </html>

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://rsms.me/">
   <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
   <link rel="icon" type="image/svg+xml" href="media/logo-icon.svg?v=2">
-  <link rel="stylesheet" href="css/app.css?v=90">
+  <link rel="stylesheet" href="css/app.css?v=91">
   <style>
     .home-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
     .home-head h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
@@ -44,18 +44,19 @@
       <h1>Исследования видео</h1>
       <a class="btn btn-primary" href="setup.html"><span data-icon="plus"></span>Новое исследование</a>
     </div>
-    <section class="card studies"><div class="studies-head"><span>Все исследования</span><span>4</span></div><div id="studies" style="display:grid;gap:8px"></div></section>
+    <section class="card studies"><div class="studies-head"><span>Все исследования</span><span>5</span></div><div id="studies" style="display:grid;gap:8px"></div></section>
     <div class="card demo">
       <div><h2 class="h-sm">Пример отчёта</h2><p>Две версии видео, 212 зрителей</p></div>
       <a class="btn" href="report.html">Открыть пример</a>
     </div>
   </main>
-  <script src="js/common.js?v=90"></script>
+  <script src="js/common.js?v=91"></script>
   <script>
     const rows = [
       { name: 'Сбер — Вклад «Забота о будущем»', meta: '1 видео · 106 респондентов · 14 декабря', badge: ['c-green', 'Отчёт готов'], href: 'report.html?study=sber-vklad', t: 26, v: 'a' },
       { name: 'Сбер — Программа долгосрочных сбережений', meta: '2 видео · 212 респондентов · 12 декабря', badge: ['c-green', 'Отчёт готов'], href: 'report.html', t: 6, v: 'b' },
       { name: 'Новогодняя кампания, аниматик', meta: '1 видео · OnIn', badge: ['c-sky', 'Идёт сбор'], prog: [134, 200], href: 'setup.html?study=running', t: 12, v: 'syn' },
+      { name: 'Летняя кампания, две версии', meta: '2 видео · OnIn и OMI · цена респондентов готова', badge: ['c-amber', 'Подготовка'], href: 'setup.html?study=prep', t: 18, v: 'b' },
       { name: 'Весенняя кампания, рекламное видео', meta: 'Черновик · изменено вчера', badge: ['badge-muted', 'Черновик'], href: 'setup.html?study=draft', t: 26, v: 'syn' },
     ];
     document.getElementById('studies').innerHTML = rows.map((r) => `

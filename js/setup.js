@@ -3,7 +3,9 @@
   const $ = (s, r = document) => r.querySelector(s);
   const BALANCE = 250000; // ₽
   /* mock prices until the real calculation is agreed with Stepan */
-  const PRICE = { view: 290, recruit: 350, perQuestion: 0.03, maxLong: 0.3 };
+  const PRICE = { view: 300 }; // one video watched by one person
+  // questions after the video are not in the MVP: hidden, not removed. true brings the whole step back
+  const SURVEY = false;
   const MIN_PER_VIDEO = 100;
   const rub = (n) => `${SM.fmt(Math.round(n))} ₽`;
   const VIDEO_TYPES = ['Рекламное видео', 'Аниматик', 'Другое'];
@@ -28,19 +30,18 @@
     device: { label: 'Устройство', type: 'single', text: 'Укажите, пожалуйста, с какого устройства вы открыли это задание?', icon: 'device', options: ['ПК / ноутбук', 'Смартфон', 'Планшет'] },
     income: { label: 'Доход', type: 'single', text: 'Как бы вы охарактеризовали уровень ваших доходов?', icon: 'coin', options: ['Не хватает денег даже на еду', 'Хватает на еду, но покупка одежды проблематична', 'Денег хватает на еду, одежду и мелкую бытовую технику, но покупка товаров длительного пользования затруднительна', 'Могу позволить себе товары длительного пользования, но покупка новой машины пока невозможна', 'Могу позволить себе практически всё, кроме покупки квартиры или дачи', 'Могу позволить себе всё, в том числе покупку квартиры или дачи'] },
   };
-  /* one way to collect: your own link, our panel, or one external panel */
+  /* where people come from: any number at once. Except for the own link, our team talks to the platforms.
+     Later the client will be able to do it: docs/03, «Селф-сервис» */
   const SOURCES = [
-    { id: 'own', name: 'Своя ссылка', sub: 'Рассылаете сами', tile: ['#dbeafe', '#2b7fff'], icon: 'link' },
-    { id: 'sm', name: 'Панель SenseMachine', sub: 'Соберём за вас', tile: ['#e0f5f4', '#00bba7'], icon: 'users' },
-    { id: 'panel', name: 'Внешняя панель', sub: 'Яндекс Задания, OMI и другие', tile: ['#f0eafd', '#c27aff'], icon: 'globe' },
-  ];
-  const PANELS = [
-    { id: 'yandex', name: 'Яндекс Задания', tile: ['#fff1cc', '#c78a00'], mark: 'Я' },
-    { id: 'onin', name: 'OnIn', tile: ['#e0f5f4', '#00bba7'], mark: 'On' },
-    { id: 'tiburon', name: 'Tiburon', tile: ['#e4f1fd', '#00a6f4'], mark: 'T' },
+    { id: 'own', name: 'Своя ссылка', tile: ['#dbeafe', '#2b7fff'], icon: 'link' },
+    { id: 'sm', name: 'Собрать за меня', tile: ['#e0f5f4', '#00bba7'], icon: 'users' },
+    { id: 'onin', name: 'OnIn', tile: ['#e4f1fd', '#00a6f4'], mark: 'On' },
     { id: 'omi', name: 'OMI', tile: ['#fce8f1', '#f6339a'], mark: 'O' },
-    { id: 'anketolog', name: 'Анкетолог', tile: ['#f0eafd', '#c27aff'], mark: 'А' },
+    { id: 'anketolog', name: 'Анкетолог', tile: ['#f0eafd', '#ad46ff'], mark: 'А' },
+    { id: 'tiburon', name: 'Tiburon', tile: ['#fff1cc', '#c78a00'], mark: 'T' },
   ];
+  // made-up answers of the platforms: price of one person and how many they can bring
+  const QUOTES = { onin: { price: 280, cap: 400 }, omi: { price: 340, cap: 150 }, anketolog: { price: 220, cap: 300 }, tiburon: { price: 310, cap: 250 } };
 
   let uid = 1;
 
@@ -124,7 +125,7 @@
     screener: [],
     /* ordered, movable part of the path. video: { vid, qs } · survey: { name, qs } */
     steps: [], // the survey is optional: none until the person adds one on step 4
-    n: 100, nTouched: false, source: 'own', panel: null, redirects: {}, openQ: null, wstep: 1,
+    n: 100, nTouched: false, sources: new Set(), openQ: null, wstep: 1,
   };
 
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -247,7 +248,6 @@
     removeStep(state.steps.find((x) => x.vid === id));
   });
   $('#threshold').addEventListener('input', (e) => { state.threshold = +e.target.value; touch(); });
-  $('#shuffle').addEventListener('change', (e) => { state.shuffle = e.target.checked; renderPath(); touch(); });
 
   /* ---------- a picture on a question or on a whole survey: owner.pic = { src, w, h } ---------- */
   const picPicker = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true, id: 'picFile' });
@@ -362,7 +362,7 @@
   function videoCondHTML(st) {
     const v = videoOf(st), ready = v.progress >= 1;
     return `<div class="vc step-card on-tile" data-sid="${st.id}">
-      <div class="sc-head"><span class="thumb">${ready ? `<img alt="" src="${thumbOf(v)}">` : ''}</span>
+      <div class="sc-head">${isShuffled() || viewsOf().max < 2 ? '' : `<button class="grip" type="button" aria-label="Переместить видео" title="Переместить">${SM.icon('grip')}</button>`}<span class="thumb">${ready ? `<img alt="" src="${thumbOf(v)}">` : ''}</span>
         <span class="sc-text"><b>${esc(v.name) || 'Без названия'}</b><small>${st.cond ? 'Видят те, кто подходит под условие' : 'Видят все, кто прошёл скринер'}</small></span>
         ${st.cond ? '' : condButton(st)}</div>
       ${st.cond ? `<div class="sc-body">${condTile(st)}</div>` : ''}
@@ -763,15 +763,13 @@
       </li>
       ${vids.length > 1 ? `<li class="stage">
         <span class="ico">${SM.icon('film')}</span>
-        <div class="stage-head"><h3>Условия показа видео</h3></div>
+        <div class="stage-head"><h3>Условия показа видео</h3>${viewsOf().max > 1 ? `<label class="shuffle">Случайный порядок<span class="switch"><input type="checkbox" role="switch" data-order ${state.shuffle ? 'checked' : ''}><span></span></span></label>` : ''}</div>
         <div class="vc-list">${vids.map(videoCondHTML).join('')}</div>
       </li>` : ''}` : `
       ${extraSteps().map(stepHTML).join('')}
       <li class="add-only">
         <div class="add-step">${state.steps.some((st) => st.kind === 'survey') ? '' : `<button class="chip-btn" data-addsurvey>${SM.icon('plus')}Добавить опрос</button>`}</div>
       </li>`;
-    $('#shuffleRow').hidden = state.videos.length < 2;
-    $('#shuffle').checked = state.shuffle;
     markIssues();
   }
 
@@ -917,6 +915,7 @@
     touch();
   });
   $('#path').addEventListener('change', (e) => {
+    if ('order' in e.target.dataset) { state.shuffle = e.target.checked; renderPath(); touch(); $('[data-order]').focus({ preventScroll: true }); return; }
     if (e.target.closest('.cond')) { if (e.target.matches('select')) condChange(e.target); return; }
     const { item } = findQ(e.target); if (!item) return;
     if (e.target.dataset.scale) {
@@ -988,60 +987,54 @@
   nInput.addEventListener('change', () => { if (state.n < 50) setN(50, 'input'); nInput.value = state.n; });
   $('#nWarn').addEventListener('click', (e) => { if (e.target.closest('[data-setmin]')) { setN(minN(), 'button'); nInput.focus(); } });
 
-  /* the price: processing of each watched video, plus recruiting on our panel, a little more for a long form */
+  /* how many videos one person watches. Without conditions everyone watches all of them, in order or shuffled.
+     With conditions the screener splits people, so we look for the largest set of videos one person can get */
+  function viewsOf() {
+    const vids = vidSteps(), cond = vids.filter((st) => st.cond), free = vids.length - cond.length;
+    const good = cond.filter((st) => !condFail(st)); // an unfinished condition counts as a group of its own
+    const seen = [];
+    if (good.length <= 6) {
+      for (let m = 0; m < 1 << good.length; m++) {
+        const sets = all(good.map((st, i) => (m >> i & 1 ? meets(st) : misses(st))));
+        if (!sets || sets.some(agree)) seen.push([...Array(good.length).keys()].filter((i) => m >> i & 1).length);
+      }
+    } else seen.push(0, good.length);
+    const most = free + Math.max(cond.length ? 1 : 0, ...seen);
+    // someone who gets no video at all is a mistake, the note above says so
+    return { max: Math.max(1, most), min: Math.max(1, free + Math.min(...seen, most)) };
+  }
+  /* the price: people × videos each of them watches. What the platforms take for people is a separate sum */
   function costOf() {
-    const vids = vidSteps(), free = vids.filter((st) => !st.cond).length;
-    const perHead = Math.max(1, free + (vids.length > free ? 1 : 0)); // a conditional video reaches one group
-    const qs = state.steps.reduce((a, st) => a + st.qs.length, 0);
-    const longK = Math.min(PRICE.maxLong, qs * PRICE.perQuestion);
-    const views = state.n * perHead * PRICE.view, recruit = state.source === 'sm' ? state.n * PRICE.recruit : 0;
-    const total = Math.round((views + recruit) * (1 + longK) / 100) * 100;
-    return { perHead, upTo: free > 0 && vids.length > perHead, views, recruit, longK, total, perPerson: total / Math.max(1, state.n) };
+    const { max, min } = viewsOf();
+    return { perHead: max, upTo: min < max, total: state.n * max * PRICE.view };
   }
 
-  const SRC_NOTE = {
-    own: 'Ссылку рассылаете сами: по своей базе, в соцсетях. Платите только за обработку видео',
-    sm: 'Соберём людей по вашему скринеру. В стоимость входят и респонденты, и обработка',
-    panel: 'Ссылку под панель сформируем. С панелью рассчитываетесь сами, мы берём только за обработку видео. Когда выборка набрана, ссылка закроется сама',
-  };
   const tile = (t, inner) => `<span class="logo-tile" style="background:${t[0]};color:${t[1]}">${inner}</span>`;
+  const srcTile = (s) => tile(s.tile, s.mark || SM.icon(s.icon));
+  const picked = () => SOURCES.filter((s) => state.sources.has(s.id));
+  const pickedPanels = () => picked().filter((s) => QUOTES[s.id]);
+  // anything but the own link: people cost money and the price is known only from the platforms
+  const paidPeople = () => picked().some((s) => s.id !== 'own');
+  const names = (list) => list.map((s) => s.name).join(', ').replace(/, ([^,]+)$/, ' и $1');
+  function srcNote() {
+    const own = state.sources.has('own'), sm = state.sources.has('sm'), panels = pickedPanels();
+    if (!state.sources.size) return 'Можно выбрать несколько вариантов';
+    const us = panels.length ? `Договоримся с ${panels.length > 1 ? 'площадками' : 'площадкой'} ${names(panels)}${sm ? ', при нехватке людей подключим другие' : ''}` : sm ? 'Сами подберём площадки под ваш скринер' : '';
+    return [us && `${us}. Цену согласуем с вами до начала сбора`, own && 'Свою ссылку рассылаете сами, она появится после запуска'].filter(Boolean).join('. ');
+  }
   function renderSources() {
     $('#sources').innerHTML = SOURCES.map((s) => `
-      <button class="src" type="button" role="radio" data-src="${s.id}" aria-checked="${state.source === s.id}" aria-pressed="${state.source === s.id}">
-        ${tile(s.tile, SM.icon(s.icon))}
-        <span class="src-t"><b>${s.name}</b><small>${s.sub}</small></span>
-        <span class="tick">${SM.icon('check')}</span>
+      <button class="src" type="button" data-src="${s.id}" aria-pressed="${state.sources.has(s.id)}">
+        ${srcTile(s)}<b>${s.name}</b><span class="tick">${SM.icon('check')}</span>
       </button>`).join('');
-    const p = PANELS.find((x) => x.id === state.panel);
-    const r = state.redirects[state.panel] || {};
-    const filled = ['complete', 'quota', 'screen'].filter((k) => r[k]).length;
-    renderTarget();
-    $('#sourceMore').innerHTML = `${state.source === 'panel' ? `<div class="panels" role="radiogroup" aria-label="Панель">${PANELS.map((x) => `<button class="panel-chip" type="button" role="radio" data-panel="${x.id}" aria-checked="${state.panel === x.id}">${tile(x.tile, x.mark)}${x.name}</button>`).join('')}</div>
-      ${p ? `<div class="redir on-tile" data-redir="${p.id}">
-        <div class="redir-head">${tile(p.tile, p.mark)}<b>Ссылки возврата для ${p.name}</b>
-          <span class="badge ${filled === 3 ? 'c-green' : 'badge-muted'}">${filled === 3 ? 'Заполнено' : 'Можно заполнить позже'}</span></div>
-        <div class="redir-grid">
-          <label class="field"><span class="hint">Досмотрел до конца</span><input class="input" data-r="complete" value="${esc(r.complete || '')}" placeholder="https://…/complete"></label>
-          <label class="field"><span class="hint">Квота заполнена</span><input class="input" data-r="quota" value="${esc(r.quota || '')}" placeholder="https://…/quotafull"></label>
-          <label class="field"><span class="hint">Не прошёл скринер</span><input class="input" data-r="screen" value="${esc(r.screen || '')}" placeholder="https://…/screenout"></label>
-        </div></div>` : ''}` : ''}`;
+    $('#srcNote').textContent = srcNote();
   }
   $('#sources').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-src]'); if (!b || state.source === b.dataset.src) return;
-    state.source = b.dataset.src; renderSources(); touch();
-    $(`[data-src="${state.source}"]`).focus();
+    const b = e.target.closest('[data-src]'); if (!b) return;
+    const id = b.dataset.src, on = !state.sources.has(id);
+    state.sources[on ? 'add' : 'delete'](id);
+    b.setAttribute('aria-pressed', on); $('#srcNote').textContent = srcNote(); touch();
   });
-  $('#sourceMore').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-panel]'); if (!b) return;
-    state.panel = b.dataset.panel; renderSources(); touch();
-    $(`[data-panel="${state.panel}"]`).focus();
-  });
-  $('#sourceMore').addEventListener('input', (e) => {
-    const box = e.target.closest('[data-redir]'); if (!box) return;
-    (state.redirects[box.dataset.redir] ||= {})[e.target.dataset.r] = e.target.value;
-    touch();
-  });
-  $('#sourceMore').addEventListener('focusout', () => setTimeout(() => { if (!$('#sourceMore').contains(document.activeElement)) renderSources(); }, 0));
 
   /* ---------- what is left before launch: only what blocks it, never the step names again ---------- */
   const issuesOn = (n) => pathIssues().filter((i) => issueStep(i) === n).length;
@@ -1052,11 +1045,11 @@
       !state.name && { text: 'Назовите исследование', step: 1, focus: 'name' },
       !total ? { text: 'Загрузите видео', step: 1 } : ready < total && { text: total > 1 ? `Загружаем видео: ${ready} из ${total}` : 'Загружаем видео', step: 1 },
       !state.screener.length ? { text: 'Добавьте вопросы в скринер', step: 2 } : scr && { text: `Скринер: осталось заполнить ${scr}`, step: 2 },
-      state.source === 'panel' && !state.panel && { text: 'Выберите панель', step: 3 },
-      c.total > BALANCE && { text: `Не хватает ${rub(c.total - BALANCE)} на балансе`, step: 3 },
+      !state.sources.size && { text: 'Выберите, откуда респонденты', step: 3 },
+      c.total > BALANCE && { text: `Не хватает ${rub(c.total - BALANCE)} на балансе`, step: 2 },
       srv && { text: `Доп. вопросы: осталось заполнить ${srv}`, step: 4 },
     ].filter(Boolean);
-    const warns = state.n < minN() ? [{ text: `Выборка меньше рекомендуемой (${SM.fmt(minN())})`, step: 3 }] : [];
+    const warns = state.n < minN() ? [{ text: `Выборка меньше рекомендуемой (${SM.fmt(minN())})`, step: 2 }] : [];
     return { cost: c, ready, items, warns, ok: !items.length };
   };
   function renderSummary() {
@@ -1064,7 +1057,7 @@
     const { cost: c, items, warns, ok } = checks();
     markIssues(); renderTarget();
     const li = (i, cls) => `<li class="${cls}"><span class="c">${SM.icon(cls === 'warn' ? 'alert' : 'check')}</span><button class="link-btn" type="button" data-gostep="${i.step}" ${i.focus ? `data-focus="${i.focus}"` : ''}>${i.text}</button></li>`;
-    $('#checklist').innerHTML = ok && !warns.length ? `<li class="ok"><span class="c">${SM.icon('check')}</span><span>Всё готово, можно запускать</span></li>`
+    $('#checklist').innerHTML = ok && !warns.length ? `<li class="ok"><span class="c">${SM.icon('check')}</span><span>Всё готово к запуску</span></li>`
       : items.map((i) => li(i, '')).join('') + warns.map((i) => li(i, 'warn')).join('');
     $('#launchBtn').setAttribute('aria-disabled', String(!ok));
     if ($('#mNext').innerHTML) syncBar();
@@ -1077,11 +1070,10 @@
       <p class="hint">Посчитаем, когда загрузите видео</p>` : `
       <div class="cost-row"><span>Респонденты</span><b>${SM.fmt(state.n)}</b></div>
       <div class="cost-row"><span>Видео на человека</span><b>${c.upTo ? 'до ' : ''}${c.perHead}</b></div>
-      <div class="cost-row"><span>Обработка видео</span><b>${rub(c.views)}</b></div>
-      ${c.recruit ? `<div class="cost-row"><span>Респонденты панели</span><b>${rub(c.recruit)}</b></div>` : ''}
-      ${c.longK ? `<div class="cost-row"><span>Длинная анкета</span><b>+${Math.round(c.longK * 100)}%</b></div>` : ''}
+      <div class="cost-row"><span>Обработка видео</span><b>${c.upTo ? 'до ' : ''}${rub(c.total)}</b></div>
       <div class="cost-total"><span>Стоимость</span><b>${c.upTo ? 'до ' : ''}<span>${rub(c.total)}</span></b></div>
-      <p class="hint">${state.source === 'panel' ? 'Оплата панели не входит, её вы платите панели напрямую. ' : ''}Зарезервируем при запуске, спишем только за тех, кто досмотрел до конца</p>`;
+      <p class="hint">Зарезервируем при запуске, спишем только за тех, кто досмотрел до конца</p>`;
+    $('#peopleCost').hidden = !paidPeople();
     renderNav();
   }
   $('#checklist').addEventListener('click', (e) => {
@@ -1096,9 +1088,9 @@
   const STEPS = [
     { n: 1, title: 'Название и видео' },
     { n: 2, title: 'Скринер' },
-    { n: 3, title: 'Аудитория' },
+    { n: 3, title: 'Респонденты' },
     { n: 4, title: 'Доп. вопросы' },
-  ];
+  ].filter((s) => SURVEY || s.n !== 4);
   const seenSteps = new Set([1]);
   function pathMode() { return state.wstep === 4 ? 4 : 2; }
   function stepStatus(n) {
@@ -1106,8 +1098,8 @@
       const t = state.videos.length, ok = !!state.name && t > 0 && state.videos.every((v) => v.progress >= 1);
       return { ok, sub: t ? `${t} видео` : 'Видео не загружено' };
     }
-    if (n === 2) { const k = issuesOn(2), q = state.screener.length; return { ok: q > 0 && !k, todo: k, sub: k ? `Осталось: ${k}` : `${q} ${SM.plural(q, 'вопрос', 'вопроса', 'вопросов')}` }; }
-    if (n === 3) return { ok: !(state.source === 'panel' && !state.panel), todo: state.n < minN(), sub: `${SM.fmt(state.n)} ${SM.plural(state.n, 'человек', 'человека', 'человек')}` };
+    if (n === 2) { const k = issuesOn(2), q = state.screener.length; return { ok: q > 0 && !k, todo: k || state.n < minN(), sub: k ? `Осталось: ${k}` : `${q} ${SM.plural(q, 'вопрос', 'вопроса', 'вопросов')}, ${SM.fmt(state.n)} чел.` }; }
+    if (n === 3) { const p = picked(); return { ok: p.length > 0, sub: !p.length ? 'Не выбрано' : p.length > 1 ? `Выбрано: ${p.length}` : p[0].name }; }
     const k = issuesOn(4), q = state.steps.reduce((a, st) => a + st.qs.length, 0);
     return { ok: !k, todo: k, sub: k ? `Осталось: ${k}` : q ? `${q} ${SM.plural(q, 'вопрос', 'вопроса', 'вопросов')}` : 'Необязательно' };
   }
@@ -1121,13 +1113,13 @@
   /* phone: one bar at the bottom. Next on steps 1–3, launch on the last one; the sum opens the checks */
   function syncBar() {
     const last = !STEPS[state.wstep], mn = $('#mNext'), { items, warns, ok } = checks();
-    if (last) { mn.innerHTML = `${SM.icon('rocket')}Запустить`; mn.disabled = false; mn.setAttribute('aria-disabled', String(!ok)); }
+    if (last) { mn.innerHTML = inPrep ? 'К подготовке' : `${SM.icon('rocket')}Запустить`; mn.disabled = false; mn.setAttribute('aria-disabled', String(!ok)); }
     else { mn.innerHTML = `Далее${SM.icon('chevron')}`; mn.disabled = $('#wizNext').disabled; mn.removeAttribute('aria-disabled'); }
     $('#mBack').hidden = state.wstep === 1;
     $('#mCost').textContent = state.videos.length ? rub(costOf().total) : 'Стоимость —';
     const k = items.length + warns.length;
-    $('#mState').textContent = state.wstep < 4 && $('#wizNext').disabled ? $('#wizWhy').textContent : k ? `${k} ${SM.plural(k, 'замечание', 'замечания', 'замечаний')} перед запуском` : 'Всё готово к запуску';
-    $('#mState').classList.toggle('todo', !!(state.wstep < 4 && $('#wizNext').disabled) || !!k);
+    $('#mState').textContent = !last && $('#wizNext').disabled ? $('#wizWhy').textContent : k ? `${k} ${SM.plural(k, 'замечание', 'замечания', 'замечаний')} перед запуском` : 'Всё готово к запуску';
+    $('#mState').classList.toggle('todo', !!(!last && $('#wizNext').disabled) || !!k);
     const cur = STEPS[state.wstep - 1];
     $('#wizM').textContent = `Шаг ${state.wstep} из ${STEPS.length} · ${cur.title}`;
   }
@@ -1156,7 +1148,7 @@
   function blockerFor(n) {
     if (n > 1 && !stepStatus(1).ok) return { step: 1, text: !state.name ? 'Сначала назовите исследование' : !state.videos.length ? 'Сначала загрузите видео' : 'Дождитесь загрузки видео', focus: !state.name ? 'name' : null };
     if (n > 2 && !stepStatus(2).ok) return { step: 2, text: state.screener.length ? 'Сначала заполните скринер' : 'Добавьте в скринер хотя бы один вопрос' };
-    if (n > 3 && !stepStatus(3).ok) return { step: 3, text: 'Выберите панель' };
+    if (n > 3 && !stepStatus(3).ok) return { step: 3, text: 'Выберите, откуда респонденты' };
     return null;
   }
   function tryStep(n) {
@@ -1208,25 +1200,112 @@
       SM.toast(`Осталось: ${miss.text.toLowerCase()}`);
       return;
     }
-    startCollection();
+    startPrep();
   });
 
-  let resumed = 0; // people collected before the page was opened from the list
-  function startCollection() {
-    const cost = costOf().total;
+  /* ---------- preparation: between the launch and the collection ----------
+     Platforms look at the screener and name a price for people; nothing starts until the client agrees.
+     The price comes from our team through an admin page, here it simply arrives after a pause */
+  const LINK = 'sm.pro/s/k7Qm2x';
+  let quote = null, quoteTimer, inPrep = false;
+  // what the price depends on: change any of it and platforms count again
+  const scope = () => JSON.stringify([state.screener, state.steps, state.n, state.shuffle, [...state.sources].sort()], (k, v) => (k === 'seen' || k === 'fresh' ? undefined : v));
+  function makeQuote() {
+    let list = pickedPanels().map((s) => s.id);
+    const order = ['onin', 'anketolog', 'tiburon', 'omi'], room = () => list.reduce((a, id) => a + QUOTES[id].cap, 0);
+    if (state.sources.has('sm')) order.forEach((id) => { if ((!list.length || room() < state.n) && !list.includes(id)) list.push(id); });
+    // evenly, but nobody brings more than they have
+    const got = Object.fromEntries(list.map((id) => [id, 0]));
+    // the own link takes an equal share until we know how to split people between sources
+    let left = Math.min(state.n - (state.sources.has('own') ? Math.round(state.n / (list.length + 1)) : 0), room());
+    while (left > 0) {
+      const open = list.filter((id) => got[id] < QUOTES[id].cap), part = Math.ceil(left / open.length);
+      open.forEach((id) => { const k = Math.min(part, left, QUOTES[id].cap - got[id]); got[id] += k; left -= k; });
+    }
+    const hard = 1 + 0.08 * Math.max(0, state.screener.length - 2); // a longer screener makes people rarer
+    const rows = list.map((id) => ({ s: SOURCES.find((x) => x.id === id), n: got[id], price: Math.round(QUOTES[id].price * hard / 10) * 10 }));
+    return { rows, total: rows.reduce((a, r) => a + r.n * r.price, 0), short: state.n - rows.reduce((a, r) => a + r.n, 0), scope: scope() };
+  }
+  function showStage(prep) {
     $('#setupView').hidden = true; $('#collectView').hidden = false;
     $('#cTitle').textContent = state.name;
+    $('#cBadge').className = `badge ${prep ? 'c-amber' : 'c-green'}`; $('#cBadge').lastChild.textContent = prep ? 'Подготовка' : 'Идёт сбор';
+    ['#prepCard', '#editBtn'].forEach((k) => { $(k).hidden = !prep; });
+    ['#progressCard', '#pauseBtn', '#finishSim'].forEach((k) => { $(k).hidden = prep; });
     const ready = state.videos.filter((v) => v.progress >= 1).length;
-    $('#cMeta').textContent = `${ready} видео · в резерве ${rub(cost)}`;
-    $('#pGoal').textContent = SM.fmt(state.n);
+    $('#cMeta').textContent = `${ready} видео · ${people(state.n)}`;
     window.scrollTo({ top: 0 });
-    const slug = 'sm.pro/s/k7Qm2x';
-    const src = SOURCES.find((x) => x.id === state.source), p = PANELS.find((x) => x.id === state.panel);
-    const url = state.source === 'panel' ? `https://${slug}?src=${p.id}&rid={RESPONDENT_ID}` : `https://${slug}`;
-    $('#linkList').innerHTML = state.source === 'sm'
-      ? `<div class="link-item"><div class="top">${tile(src.tile, SM.icon(src.icon))}<b>${src.name}</b><span class="n" data-srcn>0 человек</span></div><p class="hint">Ссылка не нужна: собираем людей сами по вашему скринеру</p></div>`
-      : `<div class="link-item"><div class="top">${state.source === 'panel' ? tile(p.tile, p.mark) : tile(src.tile, SM.icon(src.icon))}<b>${state.source === 'panel' ? p.name : src.name}</b><span class="n" data-srcn>0 человек</span></div>
-        <div class="link-url"><code>${url}</code><button class="btn btn-sm btn-icon" data-copy="${url}" aria-label="Скопировать ссылку">${SM.icon('copy')}</button></div></div>`;
+  }
+  function startPrep(instant) {
+    inPrep = true;
+    if (quote && quote.scope !== scope()) quote = null;
+    showStage(true);
+    $('#balance').textContent = SM.fmt(BALANCE - costOf().total);
+    clearTimeout(quoteTimer);
+    if (paidPeople() && !quote) {
+      if (instant) quote = makeQuote();
+      else quoteTimer = setTimeout(() => { quote = makeQuote(); renderPrep(); SM.toast('Цена респондентов готова'); }, 5000);
+    }
+    renderPrep();
+  }
+  function renderPrep() {
+    const c = costOf(), paid = paidPeople(), own = state.sources.has('own'), q = paid ? quote : null, wait = paid && !q;
+    const need = q ? c.total + q.total - BALANCE : 0, short = q && q.short > 0 && !own;
+    const step = (cls, title, text) => `<li class="${cls}"><span class="c">${cls === 'done' ? SM.icon('check') : ''}</span><div><b>${title}</b>${text ? `<small>${text}</small>` : ''}</div></li>`;
+    $('#prepSteps').innerHTML = [
+      step('done', 'Исследование запущено', `В резерве ${c.upTo ? 'до ' : ''}${rub(c.total)} за обработку видео`),
+      paid && step(wait ? 'now' : 'done', wait ? 'Узнаём цену респондентов' : 'Цена респондентов готова', wait ? 'Площадки оценивают скринер и число людей' : ''),
+      paid && step(q ? 'now' : '', short ? 'Людей не хватает' : 'Согласуйте цену', ''),
+      step(paid ? '' : 'now', 'Начало сбора', paid ? '' : 'Начните, когда будете готовы рассылать ссылку'),
+    ].filter(Boolean).join('');
+    $('#quoteBox').hidden = !q;
+    if (q) {
+      $('#quoteBox').innerHTML = `<h3>Респонденты</h3>
+        <div class="quote-rows">${q.rows.map((r) => `<div class="quote-row">${srcTile(r.s)}<b>${r.s.name}</b><span>${people(r.n)} × ${rub(r.price)}</span><b class="sum">${rub(r.n * r.price)}</b></div>`).join('')}</div>
+        <div class="quote-total"><span>К оплате за респондентов</span><b>${rub(q.total)}</b></div>
+        ${short ? `<p class="target-warn">${SM.icon('alert')}<span>Площадки соберут ${SM.fmt(state.n - q.short)} из ${SM.fmt(state.n)}. Добавьте площадку или уменьшите число респондентов</span></p>`
+          : q.short > 0 ? `<p class="hint">Ещё ${people(q.short)} нужно собрать по своей ссылке</p>`
+          : need > 0 ? `<p class="target-warn">${SM.icon('alert')}<span>Не хватает ${rub(need)} на балансе</span></p>` : '<p class="hint">Зарезервируем вместе с обработкой видео, спишем только за тех, кто досмотрел до конца</p>'}`;
+    }
+    const go = $('#startBtn');
+    go.hidden = wait; go.disabled = !short && need > 0;
+    go.dataset.act = short ? 'add' : 'start';
+    go.innerHTML = short ? `${SM.icon('plus')}Добавить площадку` : `${SM.icon('rocket')}${paid ? 'Согласиться и начать сбор' : 'Начать сбор'}`;
+    renderLinks(true);
+  }
+  $('#startBtn').addEventListener('click', (e) => {
+    if (e.currentTarget.dataset.act === 'add') { editStudy(3); return; }
+    inPrep = false; startCollection();
+  });
+  // back to the same setup; the launch button returns here
+  function editStudy(n) {
+    clearTimeout(quoteTimer);
+    $('#collectView').hidden = true; $('#setupView').hidden = false;
+    $('#balance').textContent = SM.fmt(BALANCE);
+    $('#launchBtn').innerHTML = `${SM.icon('back')}Вернуться к подготовке`;
+    $('#launchNote').textContent = 'Если изменить скринер, число людей или площадки, цену респондентов посчитаем заново';
+    STEPS.forEach((s) => seenSteps.add(s.n));
+    renderSources(); goStep(n, true); window.scrollTo({ top: 0 });
+  }
+  $('#editBtn').addEventListener('click', () => editStudy(2));
+
+  function renderLinks(prep) {
+    const own = SOURCES[0], rows = quote ? quote.rows : pickedPanels().map((s) => ({ s, n: 0 }));
+    const item = (s, n, body) => `<div class="link-item"><div class="top">${srcTile(s)}<b>${s.name}</b><span class="n">${n}</span></div>${body || ''}</div>`;
+    const url = `https://${LINK}`;
+    $('#linkList').innerHTML = [
+      state.sources.has('own') && item(own, '<span data-got="own"></span>', `<div class="link-url"><code>${url}</code><button class="btn btn-sm btn-icon" data-copy="${url}" aria-label="Скопировать ссылку">${SM.icon('copy')}</button></div>${prep ? '<p class="hint">Заработает, когда начнёте сбор</p>' : ''}`),
+      state.sources.has('sm') && !rows.length && item(SOURCES[1], prep ? 'Подбираем площадки' : ''),
+      ...(paidPeople() ? rows.map((r) => item(r.s, prep ? (quote ? people(r.n) : 'Ждём цену') : `<span data-got="${r.s.id}" data-of="${r.n}"></span>`)) : []),
+    ].filter(Boolean).join('');
+  }
+
+  let resumed = 0; // people collected before the page was opened from the list
+  const reserveOf = () => costOf().total + (paidPeople() && quote ? quote.total : 0);
+  function startCollection() {
+    showStage(false);
+    $('#pGoal').textContent = SM.fmt(state.n);
+    renderLinks(false);
     SM.store.set('study', { name: state.name, n: state.n });
     collectQ = allQs().filter((x) => x.quota).map((x) => ({ text: x.text, g: quotaPeople(x) }));
     $('#cQuotas').hidden = !collectQ.length;
@@ -1254,8 +1333,8 @@
 
   let sim, simStep;
   function simulate() {
-    const goal = state.n, c = costOf(), reserve = c.total, bal = BALANCE + (resumed ? reserve : 0); // the list shows the balance without the reserve
-    const perPerson = c.upTo ? c.perPerson * 0.85 : c.perPerson; // a conditional video does not reach everyone
+    const goal = state.n, c = costOf(), reserve = reserveOf(), srcs = [...document.querySelectorAll('[data-got]')], bal = BALANCE + (resumed ? reserve : 0); // the list shows the balance without the reserve
+    const perPerson = (c.upTo ? c.total * 0.85 : c.total) / goal + (reserve - c.total) / goal; // a conditional video does not reach everyone
     let open = resumed * 4, cam = Math.round(resumed * 1.25), scr = Math.round(resumed * 2.4), done = resumed, proc = 0, rej = 0;
     simStep = () => {
       const add = Math.ceil(goal / 40);
@@ -1270,7 +1349,10 @@
       $('#barProc').style.transform = `scaleX(${Math.min(1, (done + proc) / goal)})`;
       $('#lgDone').textContent = done; $('#lgProc').textContent = proc; $('#lgRej').textContent = rej;
       $('#fOpen').textContent = SM.fmt(open); $('#fCam').textContent = SM.fmt(cam); $('#fScr').textContent = SM.fmt(scr); $('#fDone').textContent = SM.fmt(done + proc + rej);
-      const srcN = $('[data-srcn]'); if (srcN) srcN.textContent = `${SM.fmt(done)} ${SM.plural(done, 'человек', 'человека', 'человек')}`;
+      // each platform brings its share, the own link brings the rest
+      let rest = done;
+      srcs.filter((x) => x.dataset.of).forEach((x) => { const k = Math.min(rest, Math.round(done * x.dataset.of / goal)); rest -= k; x.textContent = `${SM.fmt(k)} из ${SM.fmt(+x.dataset.of)}`; });
+      srcs.filter((x) => !x.dataset.of).forEach((x) => { x.textContent = people(rest); });
       const spent = Math.min(reserve, Math.round(done * perPerson / 10) * 10), over = done >= goal;
       $('#cSpent').textContent = rub(spent); $('#cReserve').textContent = rub(over ? 0 : reserve - spent);
       $('#balance').textContent = SM.fmt(bal - (over ? spent : reserve));
@@ -1298,7 +1380,7 @@
     free.forEach((i, k) => { out[i] = mixed[k]; });
     return out;
   };
-  const bye = () => (state.source !== 'own' ? 'Сейчас вернём вас на площадку.' : 'Страницу можно закрыть.');
+  const bye = () => (paidPeople() ? 'Сейчас вернём вас на площадку.' : 'Страницу можно закрыть.');
   const pvScreens = () => {
     const ready = state.videos.filter((v) => v.progress >= 1);
     const ask = (x, st) => {
@@ -1433,7 +1515,7 @@
   /* ---------- reorder steps and questions: drag the grip, or arrow keys on it ---------- */
   const sortable = (el) => {
     const li = el.closest('.q') || el.closest('[data-sid]'), isQ = li.matches('.q');
-    return { li, isQ, items: isQ ? [...li.parentElement.children] : [...document.querySelectorAll('#path > [data-sid]')], arr: isQ ? listOf(li.dataset.g) : state.steps };
+    return { li, isQ, items: isQ ? [...li.parentElement.children] : [...li.parentElement.querySelectorAll(':scope > [data-sid]')], arr: isQ ? listOf(li.dataset.g) : state.steps };
   };
   function reorder(arr, from, to, items) {
     if (arr === state.steps && items) { const at = (i) => state.steps.findIndex((x) => x.id == items[i].dataset.sid); [from, to] = [at(from), at(to)]; }
@@ -1498,13 +1580,24 @@
   // a study opened from the list: a draft goes on where it stopped, a running one shows its progress
   const from = new URLSearchParams(location.search).get('study');
   if (from) {
-    const draft = from === 'draft';
-    nameEl.value = state.name = draft ? 'Весенняя кампания, рекламное видео' : 'Новогодняя кампания, аниматик';
-    $('#crumbName').textContent = state.name;
-    const v = { id: uid++, ...FILE_POOL[0], name: draft ? 'Весна, 30 с' : 'Аниматик', file: draft ? 'spring_30s.mp4' : 'ny_animatic_30s.mp4', type: VIDEO_TYPES[draft ? 0 : 1], progress: 1 };
-    state.videos.push(v); state.steps.unshift({ id: uid++, kind: 'video', vid: v.id, qs: [] });
-    if (!draft) { state.source = 'panel'; state.panel = 'onin'; state.n = 200; state.nTouched = true; $('#n').value = $('#nRange').value = 200; resumed = 134; $('#cWhen').textContent = 'вчера'; }
+    const S = {
+      draft: { name: 'Весенняя кампания, рекламное видео', vids: [['Весна, 30 с', 'spring_30s.mp4', 0]] },
+      prep: { name: 'Летняя кампания, две версии', vids: [['Версия А', 'summer_30s_A.mp4', 0], ['Версия Б', 'summer_30s_B.mp4', 0]], n: 200, src: ['onin', 'omi'] },
+      running: { name: 'Новогодняя кампания, аниматик', vids: [['Аниматик', 'ny_animatic_30s.mp4', 1]], n: 200, src: ['onin'], got: 134 },
+    }[from] || {};
+    nameEl.value = state.name = S.name || '';
+    $('#crumbName').textContent = state.name || 'Новое исследование';
+    (S.vids || []).forEach(([name, file, t], i) => {
+      const v = { id: uid++, ...FILE_POOL[i], name, file, dur: 30, type: VIDEO_TYPES[t], progress: 1 };
+      state.videos.push(v); state.steps.push({ id: uid++, kind: 'video', vid: v.id, qs: [] });
+    });
+    if (S.src) {
+      S.src.forEach((x) => state.sources.add(x));
+      state.screener.push(q(TEMPLATES.gender, 'gender'), q(TEMPLATES.age, 'age'));
+      state.n = S.n; state.nTouched = true; $('#n').value = $('#nRange').value = S.n;
+      $('#cWhen').textContent = 'вчера'; quote = makeQuote(); resumed = S.got || 0;
+    }
   }
   renderVideos(); renderSources(); goStep(1, true);
-  if (resumed) startCollection();
+  if (resumed) startCollection(); else if (from === 'prep') startPrep(true);
 })();
