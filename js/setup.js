@@ -845,17 +845,17 @@
     $(`[data-q="${item.id}"] [data-optmore="${item.options.indexOf(o)}"]`)?.focus({ preventScroll: true });
   });
   function popAt(menu, btn) {
+    if (menu.classList.contains('open')) { menu.classList.remove('open'); return; }
+    menu.classList.add('open'); // a closed menu has no size, so open first, then place
     const r = btn.getBoundingClientRect();
     menu.style.top = `${r.bottom + window.scrollY + 6}px`; menu.style.left = `${Math.max(8, Math.min(r.left, document.documentElement.clientWidth - menu.offsetWidth - 8))}px`;
     menu.style.setProperty('--origin', 'top left');
     menu.style.setProperty('--origin', btn.getBoundingClientRect().left > document.documentElement.clientWidth / 2 ? 'top right' : 'top left');
     if (menu === optMenu) menu.style.left = `${Math.max(8, btn.getBoundingClientRect().right - menu.offsetWidth)}px`;
     [lib, $('#addMenu'), optMenu].forEach((m) => { if (m !== menu) m.classList.remove('open'); });
-    menu.classList.toggle('open');
   }
 
-  // a closed menu keeps its place: after a resize it would widen the page
-  window.addEventListener('resize', () => [lib, $('#addMenu'), $('#optMenu')].forEach((m) => { m.classList.remove('open'); m.style.left = '0px'; }));
+  window.addEventListener('resize', () => [lib, $('#addMenu'), $('#optMenu')].forEach((m) => m.classList.remove('open')));
 
   function addSurvey(at) {
     const st = { id: uid++, kind: 'survey', name: 'Опрос', qs: [] };

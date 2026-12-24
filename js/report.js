@@ -162,7 +162,7 @@
     const ctx = exPop.querySelector('canvas').getContext('2d'), t0 = performance.now();
     const draw = (now) => { SM.drawFrame(ctx, 640, 360, ((now - t0) / 1000) % 30, x.v); exRaf = requestAnimationFrame(draw); };
     exRaf = requestAnimationFrame(draw);
-    requestAnimationFrame(() => exPop.classList.add('open'));
+    exPop.classList.add('open');
     exPop.querySelector('.ex-x').focus({ preventScroll: true });
   }
   exPop.addEventListener('click', (e) => { if (e.target.closest('.ex-x')) { const b = exFor; closeEx(); b?.focus(); } });
@@ -299,7 +299,7 @@
     const r = btn.getBoundingClientRect();
     zMenu.style.left = `${Math.max(8, Math.min(window.innerWidth - 260, r.left))}px`;
     zMenu.style.top = `${r.bottom + window.scrollY + 6}px`;
-    requestAnimationFrame(() => zMenu.classList.add('open'));
+    zMenu.classList.add('open');
     zMenu.querySelector('input').focus(); zMenu.querySelector('input').select();
   }
   zMenu.addEventListener('input', (e) => {

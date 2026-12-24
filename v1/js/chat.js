@@ -123,12 +123,13 @@
   /* ---------- the chat itself ---------- */
   const pill = html(`<button class="chat-pill" type="button" aria-haspopup="dialog" aria-expanded="false" hidden>${SM.icon('chat')}<span>Чат с менеджером</span><b hidden></b></button>`);
   const scrim = html('<div class="chat-scrim"></div>');
-  const panel = html(`<section class="chat" role="dialog" aria-labelledby="chatT" inert>
-    <header><div><h2 id="chatT">Менеджер</h2><p></p></div><button class="btn btn-ghost btn-icon" type="button" data-close aria-label="Свернуть чат">${SM.icon('down')}</button></header>
+  const panel = html(`<section class="chat" role="dialog" aria-modal="true" aria-labelledby="chatT" inert>
+    <header><div><h2 id="chatT">Чат с менеджером</h2><p></p></div><button class="chat-x" type="button" data-close aria-label="Закрыть чат">${SM.icon('x')}</button></header>
     <div class="chat-log" role="log" aria-live="polite" tabindex="0" aria-label="Сообщения"></div>
-    <form><textarea rows="1" placeholder="Сообщение" aria-label="Сообщение менеджеру" maxlength="2000"></textarea><button class="btn btn-primary btn-icon" type="submit" aria-label="Отправить" disabled>${SM.icon('send')}</button></form>
+    <form><textarea rows="3" placeholder="Напишите сообщение" aria-label="Сообщение менеджеру" maxlength="2000"></textarea><button class="btn btn-primary" type="submit" disabled>Отправить</button></form>
   </section>`);
   const log = panel.querySelector('.chat-log'), field = panel.querySelector('textarea'), sendBtn = panel.querySelector('[type=submit]');
+  const initials = document.querySelector('.topbar .avatar')?.textContent.trim() || 'Вы';
   let isOpen = false, drawn = '';
   function drawChat() {
     if (!cur) return;
@@ -139,11 +140,10 @@
     panel.querySelector('header p').textContent = cur.name || 'Исследование без названия';
     const key = JSON.stringify([cur.id, t.msgs.length, t.pend.length]);
     if (key === drawn) return;
-    drawn = key; let last = '';
-    log.innerHTML = t.msgs.map((m) => {
-      const d = day(m.ts), head = d === last ? '' : `<p class="chat-day">${d}</p>`; last = d;
-      return `${head}<div class="msg ${m.me ? 'me' : ''}"><span class="sr-only">${m.me ? 'Вы' : 'Менеджер'}: </span><p>${esc(m.text)}</p><time>${time(m.ts)}</time></div>`;
-    }).join('') + (t.pend.length ? '<div class="msg typing" role="img" aria-label="Менеджер печатает"><i></i><i></i><i></i></div>' : '');
+    drawn = key;
+    const row = (me, when, body) => `<div class="msg"><span class="msg-a ${me ? '' : 'staff'}" aria-hidden="true">${me ? esc(initials) : 'М'}</span><div><div class="msg-h"><b>${me ? 'Вы' : 'Менеджер'}</b>${when}</div>${body}</div></div>`;
+    log.innerHTML = t.msgs.map((m) => row(m.me, `<time>${day(m.ts) === 'Сегодня' ? '' : `${day(m.ts)}, `}${time(m.ts)}</time>`, `<p>${esc(m.text)}</p>`)).join('')
+      + (t.pend.length ? row(false, '', '<div class="typing" role="img" aria-label="Менеджер печатает"><i></i><i></i><i></i></div>') : '');
     log.scrollTop = log.scrollHeight;
   }
   function refresh() { drawChat(); drawBell(); }
@@ -152,6 +152,7 @@
     if (!cur || isOpen) { if (isOpen) field.focus(); return; }
     isOpen = true; bell.close();
     panel.inert = false; panel.classList.add('open'); scrim.classList.add('open'); pill.classList.add('off'); pill.setAttribute('aria-expanded', 'true');
+    document.documentElement.style.setProperty('--sbw', `${innerWidth - document.documentElement.clientWidth}px`); // no jump when the scrollbar goes
     document.documentElement.classList.add('chat-on');
     refresh(); log.scrollTop = log.scrollHeight;
     (phone.matches ? panel.querySelector('[data-close]') : field).focus({ preventScroll: true }); // on a phone the keyboard waits for a tap
@@ -162,7 +163,7 @@
     document.documentElement.classList.remove('chat-on');
     if (back) pill.focus({ preventScroll: true });
   }
-  const grow = () => { field.style.height = 'auto'; field.style.height = `${Math.min(120, field.scrollHeight + 2)}px`; sendBtn.disabled = !field.value.trim(); };
+  const grow = () => { field.style.height = 'auto'; field.style.height = `${Math.min(160, Math.max(76, field.scrollHeight))}px`; sendBtn.disabled = !field.value.trim(); };
   function send() {
     const text = field.value.trim(); if (!text || !cur) return;
     const t = thread(cur.id), said = new Set([...t.msgs, ...t.pend].map((m) => m.text));
@@ -187,7 +188,11 @@
   pill.addEventListener('click', open);
   scrim.addEventListener('click', () => close());
   panel.querySelector('[data-close]').addEventListener('click', () => close());
-  panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+    if (e.key !== 'Tab') return; // the page behind is dimmed, focus stays in the panel
+    const stops = [...panel.querySelectorAll('button:not([disabled]), textarea, .chat-log')], edge = e.shiftKey ? stops[0] : stops.at(-1);
+    if (document.activeElement === edge) { e.preventDefault(); (e.shiftKey ? stops.at(-1) : stops[0]).focus(); }
+  });
   field.addEventListener('input', grow);
   field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
   panel.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); send(); });

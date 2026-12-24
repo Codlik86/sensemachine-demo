@@ -453,6 +453,7 @@ svg.chart.radar { flex: 1 1 0; min-height: 300px; height: auto; width: 100%; }
   .pack-empty .btn { margin-left: 0; width: 100%; justify-content: center; }
 }
 @media (max-width: 760px) { .heat-scale { white-space: nowrap; } .heat-scale i { width: 64px; } }
+@media (max-width: 374px) { .heat-scale { white-space: normal; } .heat-scale span:last-child { text-align: right; } .heat-scale i { width: auto; flex: 1; } }
 @media (max-width: 760px) { .zone-b.pack svg { display: none; } }
 
 /* less effort is better: the scale runs from green to red */

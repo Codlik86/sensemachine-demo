@@ -230,13 +230,13 @@ SM.popover = (trigger, pop, { align = 'left' } = {}) => {
   const close = () => { pop.classList.remove('open'); trigger.setAttribute('aria-expanded', 'false'); };
   const open = () => {
     document.querySelectorAll('.pop.open').forEach((p) => p !== pop && p.classList.remove('open'));
+    pop.classList.add('open'); trigger.setAttribute('aria-expanded', 'true'); // a closed popup has no size, so open first, then place
     const r = trigger.getBoundingClientRect();
     const parent = pop.offsetParent?.getBoundingClientRect() || { left: 0, top: 0 };
     pop.style.top = `${r.bottom - parent.top + 6}px`;
     const fitsLeft = r.right - pop.offsetWidth >= 8; // when the button wraps to the left edge, open rightwards
     if (align === 'right' && fitsLeft) { pop.style.left = 'auto'; pop.style.right = `${parent.right - r.right}px`; pop.style.setProperty('--origin', 'top right'); }
-    else { pop.style.right = 'auto'; pop.style.left = `${r.left - parent.left}px`; pop.style.setProperty('--origin', 'top left'); }
-    pop.classList.add('open'); trigger.setAttribute('aria-expanded', 'true');
+    else { pop.style.right = 'auto'; pop.style.left = `${Math.max(8, Math.min(r.left, document.documentElement.clientWidth - pop.offsetWidth - 8)) - parent.left}px`; pop.style.setProperty('--origin', 'top left'); }
   };
   trigger.setAttribute('aria-haspopup', 'true');
   trigger.addEventListener('click', (e) => { e.stopPropagation(); pop.classList.contains('open') ? close() : open(); });

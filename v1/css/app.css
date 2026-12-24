@@ -197,10 +197,12 @@ svg { flex: none; vertical-align: middle; }
   position: absolute; z-index: 50; min-width: 220px; padding: 4px;
   background: var(--tile); border-radius: 12px; box-shadow: var(--shadow-pop);
   transform-origin: var(--origin, top left);
-  opacity: 0; transform: scale(.97); pointer-events: none;
-  transition: opacity 150ms var(--ease-out), transform 180ms var(--ease-out);
+  max-width: calc(100vw - 16px);
+  transition: opacity 150ms var(--ease-out), transform 180ms var(--ease-out), display 180ms allow-discrete;
 }
-.pop.open { opacity: 1; transform: none; pointer-events: auto; }
+/* a closed popup is out of the layout: hidden with opacity alone it still widens the page */
+.pop:not(.open) { display: none; opacity: 0; transform: scale(.97); pointer-events: none; }
+@starting-style { .pop.open { opacity: 0; transform: scale(.97); } }
 .menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; background: transparent; border-radius: 8px; text-align: left; cursor: pointer; font-size: var(--t-base); }
 .menu-item small { display: block; color: var(--muted); font-size: var(--t-sm); }
 .menu-item:hover, .menu-item:focus-visible { background: var(--hover); outline: none; }
