@@ -19,7 +19,7 @@
   };
   const VID_HEX = { a: '#2b7fff', b: '#f6339a', c: '#e17100', d: '#00bba7', e: '#ad46ff' };
 
-  const state = { tab: 'a', open: new Set(R.videos.slice(0, 2).map((v) => v.id)), seg: 'all', dynMetric: 'arousal', emo: 'happy', heatT: null, kf: 0, packI: 0 };
+  const state = { tab: 'a', open: new Set(R.videos.slice(0, 1).map((v) => v.id)), seg: 'all', dynMetric: 'arousal', emo: 'happy', heatT: null, kf: 0, packI: 0 };
   /* zones are marked by the person, after the report is ready: four equal ones to start with */
   const evenZones = (d) => { const cuts = [0, 1, 2, 3, 4].map((k) => Math.round((k * d) / 4)); return cuts.slice(0, 4).map((from, i) => ({ id: i + 1, name: `Зона ${i + 1}`, from, to: cuts[i + 1], pack: false })); };
   const zonesOf = Object.fromEntries(R.videos.map((v) => [v.id, evenZones(v.dur)]));
@@ -271,7 +271,7 @@
     const opts = [['arousal', 'Сила эмоций'], ['valence', 'Знак эмоций'], ['load', 'Нагрузка'], ['emo', 'Отдельные эмоции']];
     const explain = (metric === 'emo' ? 'Линия — доля зрителей с этой эмоцией в данную секунду. Пунктир — норма базы, у каждой эмоции она своя.' : AGG[metric].explain + ' Пунктир — среднее по базе видео.')
       + ' Над графиком — зоны видео: перетащите границу, нажмите на зону, чтобы переименовать её, разделить или отметить пэкшот.'
-      + (many ? ' У всех версий одинаковый масштаб по высоте и по времени. Лишние графики можно свернуть.' : '');
+      + (many ? ' У всех версий одинаковый масштаб по высоте и по времени. Нажмите на версию, чтобы открыть или свернуть её график.' : '');
     const lanes = many ? vs.map((v) => { const o = state.open.has(v.id); return `<section class="lane">
         <button class="lane-h" type="button" data-lane="${v.id}" aria-expanded="${o}"><i class="vdot" style="background:${VID_HEX[v.id]}"></i><b>${v.name}</b><small>${clockS(v.dur)}</small>${SM.icon('down')}</button>
         ${o ? `<div class="lane-b">${laneHTML(v, true, AXIS, y)}</div>` : ''}</section>`; }).join('') : laneHTML(vs[0], false, vs[0].dur, y);

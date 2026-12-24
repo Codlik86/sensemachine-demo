@@ -1046,7 +1046,7 @@
     const g = groupsOf(), min = minN(), vids = vidSteps().length;
     const cut = (st) => { const t = videoOf(st).name.trim() || 'Без названия'; return `«${t.length > 24 ? `${t.slice(0, 23)}…` : t}»`; };
     refreshShares();
-    $('#nHint').textContent = (isSplit() ? `Рекомендуем от ${SM.fmt(min)}, по ${MIN_PER_VIDEO} на видео. ${vids === 2 ? `Группа 1 смотрит ${cut(vidSteps()[0])}, группа 2 — ${cut(vidSteps()[1])}` : 'Каждая группа смотрит своё видео'}`
+    $('#nHint').textContent = (isSplit() ? `Рекомендуем от ${SM.fmt(min)}, по ${MIN_PER_VIDEO} на видео. Каждая группа смотрит своё видео`
       : g ? `Рекомендуем от ${SM.fmt(min)}: видео смотрят разные группы, каждой нужно ${MIN_PER_VIDEO} человек`
       : vids > 1 ? `Рекомендуем от ${MIN_PER_VIDEO}: все смотрят все видео ${isShuffled() ? 'в случайном порядке' : 'по очереди, как вы их расположили'}` : `Рекомендуем от ${MIN_PER_VIDEO}: меньше — эмоции могут быть неустойчивыми`);
     const low = isLow(), few = isSplit() ? vidSteps().filter((st) => st.n < MIN_PER_VIDEO) : [], w = $('#nWarn');

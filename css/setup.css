@@ -945,8 +945,14 @@ body:has(dialog[open]) .mbar { visibility: hidden; }
 .vc .sc-head > .grip { margin-right: -4px; }
 .vc-list > .vc { transition: transform 200ms var(--ease-out); }
 .vc-list > .vc.dragging { transition: none; position: relative; z-index: 2; box-shadow: var(--shadow-pop); }
-#s-screen .target { padding: 20px; gap: 24px; margin-bottom: 0; }
-#s-screen .target-warn { margin-top: 4px; }
+/* the title and the slider share one line, the hint runs under both: next to the slider it broke into a ladder */
+#s-screen .target { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 16px 20px; margin-bottom: 0; }
+#s-screen .target .label { flex: none; color: var(--ink); }
+#s-screen .target-ctl { flex: 1 1 200px; min-width: 0; max-width: 320px; }
+#s-screen .target-hint { flex: 1 0 100%; margin: 0; text-wrap: pretty; }
+#s-screen .target-warn { flex: 1 0 100%; margin-top: 4px; }
+#s-screen .target-warn span { flex: 1 1 200px; min-width: 0; }
+#s-screen .target-ctl input[type=range] { min-width: 0; }
 .stage.flat.aud-stage { margin-top: 12px; padding-top: 20px; }
 .src { align-items: center; }
 #s-audience .src { padding: 12px; }
@@ -989,8 +995,8 @@ body:has(dialog[open]) .mbar { visibility: hidden; }
 .quote-total b { white-space: nowrap; font-weight: 500; font-size: var(--fs-title); line-height: var(--lh-title); font-variant-numeric: tabular-nums; }
 .link-item .n { font-variant-numeric: tabular-nums; }
 @media (max-width: 880px) {
-  #s-screen .target { grid-template-columns: 1fr; gap: 12px; padding: 16px; }
-  #s-screen .target-ctl { gap: 10px; }
+  #s-screen .target { gap: 8px; padding: 16px; }
+  #s-screen .target-ctl { flex: 1 0 100%; max-width: none; gap: 10px; }
   #s-screen .target-ctl .input.num { width: 96px; flex: none; }
   #s-screen .target-ctl input[type=range] { min-width: 0; }
 }
