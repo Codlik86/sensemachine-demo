@@ -1,0 +1,21 @@
+/* Status of a paid test */
+.study { max-width: 928px; display: grid; gap: 24px; }
+.st-card { padding: 24px; border-radius: 24px; background: #fff; text-align: center; }
+.st-card h1 { padding: 20px; border-radius: 12px; background: var(--accent-pale); font-size: 20px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.st-card.bad h1 { background: var(--red-soft); } .st-card.ok h1 { background: var(--green-soft); }
+.dots { display: grid; grid-template-columns: repeat(4, 1fr); max-width: 480px; margin: 40px auto; padding: 0; list-style: none; }
+.dots li { position: relative; padding-bottom: 24px; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; }
+.dots li::before { content: ""; position: absolute; left: 0; right: 0; bottom: 5px; height: 2px; background: var(--line-strong); }
+.dots li::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 12px; height: 12px; margin-left: -6px; border: 2px solid var(--line-strong); border-radius: 50%; background: #fff; transition: border-color 200ms ease, background-color 200ms ease; }
+.dots .was::before { background: var(--green); } .dots .now::before { background: linear-gradient(90deg, var(--green) 50%, var(--line-strong) 50%); } .dots li:first-child.now::before { background: linear-gradient(90deg, var(--line-strong), var(--line-strong)); }
+.dots .was::after { border-color: var(--green); background: var(--green); } .dots .now::after { border-color: var(--green); } .dots .now { color: var(--ink); font-weight: 500; } .dots .was { color: var(--ink); }
+.dots .fail::after { border-color: var(--red); } .dots .fail { color: var(--red-ink); font-weight: 500; }
+.dots li:first-child::before { left: 50%; } .dots li:last-child::before { right: 50%; }
+.st-card > p { max-width: 62ch; margin: 0 auto; }
+.st-got { max-width: 400px; margin: 0 auto 24px; } .st-got div { display: flex; justify-content: space-between; margin-bottom: 8px; color: var(--muted); } .st-got b { color: var(--ink); font-weight: 600; } .st-got .meter { overflow: hidden; } .st-got .meter i { position: absolute; inset: 0; border-radius: 3px; background: var(--accent); transform-origin: 0 0; transition: transform 900ms linear; box-shadow: none; }
+.st-act { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
+.st-info { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; padding: 24px; border-radius: 24px; background: #fff; }
+.st-info h2 { grid-column: 1 / -1; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.st-info dl { margin: 0; } .st-info dl div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; } .st-info dl div + div { border-top: 1px solid var(--bg); } .st-info dt { color: var(--muted); } .st-info dd { margin: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.st-v { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; align-content: start; } .st-v figure { margin: 0; } .st-v img { display: block; width: 100%; aspect-ratio: 16/9; border-radius: 12px; object-fit: cover; } .st-v figcaption { margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 680px) { .st-card { padding: 16px; } .st-info { grid-template-columns: minmax(0, 1fr); padding: 16px; } .dots { margin: 28px auto; } .st-act { margin-top: 28px; } .st-act .btn { flex: 1 1 160px; } .study { gap: 16px; } }

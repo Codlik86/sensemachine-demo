@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Отчёт — Upster</title>
+  <link rel="preconnect" href="https://rsms.me/">
+  <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+  <link rel="icon" type="image/svg+xml" href="media/logo-icon.svg?v=300">
+  <link rel="stylesheet" href="css/app.css?v=300">
+  <link rel="stylesheet" href="css/report.css?v=300">
+  <link rel="stylesheet" href="css/report-upster.css?v=300">
+</head>
+<body>
+  <header class="topbar"></header>
+  <main class="page report">
+    <div class="low">
+      <a class="icon-btn" href="index.html" aria-label="На главную"><span data-icon="home"></span></a><i></i>
+      <h1 id="title"></h1>
+      <div class="export-wrap">
+        <button class="btn btn-soft" id="exportBtn" type="button"><span data-icon="download"></span><span class="xl">Выгрузить</span></button>
+        <div class="pop" id="exportPop" role="menu">
+          <button class="menu-item" role="menuitem" data-exp="PDF"><span class="ico ico-sm" data-icon="doc"></span><span>PDF для презентации<small>Все графики, 16:9</small></span></button>
+          <button class="menu-item" role="menuitem" data-exp="PNG"><span class="ico ico-sm" data-icon="image"></span><span>Графики картинками<small>Архив PNG, по одному на блок</small></span></button>
+          <button class="menu-item" role="menuitem" data-exp="Excel"><span class="ico ico-sm" data-icon="table"></span><span>Данные в Excel<small>Эмоции по секундам</small></span></button>
+        </div>
+      </div>
+    </div>
+    <div class="r-meta" id="meta"></div>
+    <div class="r-bar">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="r-filter"><div class="seg" id="segs" role="group" aria-label="Кого показать"></div></div>
+    </div>
+    <div class="bento" id="bento"></div>
+  </main>
+  <div class="tip" id="tip" role="tooltip"></div>
+  <script src="js/common.js?v=300"></script>
+  <script src="js/film.js?v=300"></script>
+  <script src="js/data.js?v=300"></script>
+  <script src="js/report.js?v=300"></script>
+</body>
+</html>

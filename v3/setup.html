@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Исследование видео — Upster</title>
+  <link rel="preconnect" href="https://rsms.me/">
+  <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+  <link rel="icon" type="image/svg+xml" href="media/logo-icon.svg?v=300">
+  <link rel="stylesheet" href="css/app.css?v=300">
+  <link rel="stylesheet" href="css/setup.css?v=300">
+</head>
+<body>
+  <header class="topbar"></header>
+  <main class="page setup">
+    <div class="low">
+      <a class="icon-btn" href="index.html" aria-label="На главную"><span data-icon="home"></span></a><i></i>
+      <h1>Исследование видео</h1>
+      <span class="saved" id="saved" role="status"></span>
+    </div>
+    <div class="cols">
+      <aside class="left">
+        <nav class="panel" aria-labelledby="sT"><h2 id="sT">Настройка теста</h2><ol id="steps"></ol></nav>
+        <section class="panel cost" aria-labelledby="cT"><h2 id="cT">Стоимость теста</h2><dl id="cost" aria-live="polite"></dl>
+          <button class="btn btn-primary btn-block" type="button" data-pay>Проверить и оплатить <span class="price" data-total></span></button></section>
+      </aside>
+      <div class="canvas" id="canvas"></div>
+      <aside class="right panel" aria-labelledby="rT"><h2 id="rT">Что увидит респондент</h2><div id="view"></div></aside>
+    </div>
+  </main>
+  <div class="paybar"><span><small>Стоимость теста</small><b data-total></b></span><button class="btn btn-primary" type="button" data-pay>К оплате</button></div>
+  <input type="file" id="file" accept="video/*" multiple hidden>
+  <dialog class="pay" id="pay" aria-labelledby="payT"></dialog>
+  <script src="js/common.js?v=300"></script>
+  <script src="js/film.js?v=300"></script>
+  <script src="js/setup.js?v=300"></script>
+</body>
+</html>
