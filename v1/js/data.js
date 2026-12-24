@@ -5,43 +5,38 @@
   const DUR = 30;
   const rnd = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
+  // every video has its own length; a cut takes its values from the scenes it keeps
+  let len = DUR, at = (i) => i + 1;
   function series(fn, seed, noise) {
     const r = rnd(seed);
-    return Array.from({ length: DUR }, (_, i) => Math.max(0, fn(i + 1) + (r() - 0.5) * noise));
+    return Array.from({ length: len }, (_, i) => fn(at(i)) + (r() - 0.5) * noise);
   }
   const bump = (t, c, w, h) => h * Math.exp(-((t - c) ** 2) / (2 * w * w));
 
-  function makeVideo(id, k) {
+  function makeVideo(id, k, dur = DUR, hard = 0) {
+    len = dur; at = (i) => SM.srcTime(id, i + 0.5) + 0.5;
     // k shifts the alt cut: version B has a warmer intro and a shorter dialogue
     return {
       happy: series((t) => 0.018 + bump(t, 6, 1.1, 0.05 + k * 0.03) + bump(t, 25, 2, k * 0.025), 11 + k, 0.006),
-      surprise: series((t) => 0.03 + bump(t, 2, 1.2, 0.03) + bump(t, 23, 1.5, 0.02), 21 + k, 0.008),
+      surprise: series((t) => 0.03 + bump(t, 2, 1.2, 0.03 + k * 0.03) + bump(t, 23, 1.5, 0.02 + k * 0.02), 21 + k, 0.008),
       anger: series((t) => 0.03 + bump(t, 15, 4, 0.016 - k * 0.012) + (t > 10 && t < 20 ? 0.01 : 0), 31 + k, 0.007),
       sad: series((t) => 0.05 + bump(t, 13, 3, 0.012), 41 + k, 0.006),
       fear: series((t) => 0.012 + bump(t, 17, 2, 0.006), 51 + k, 0.003),
       disgust: series((t) => 0.009 + bump(t, 16, 3, 0.005 - k * 0.003), 61 + k, 0.003),
       arousal: series((t) => 0.27 + bump(t, 6, 1.5, 0.05 + k * 0.03) - (t > 9 && t < 21 ? 0.035 - k * 0.015 : 0) + bump(t, 24, 2, 0.03), 71 + k, 0.012),
       valence: series((t) => -0.035 + bump(t, 6, 1.3, 0.06 + k * 0.03) - (t > 10 && t < 20 ? 0.02 - k * 0.012 : 0) + bump(t, 25, 2, 0.02 + k * 0.02), 81 + k, 0.01),
-      load: series((t) => 0.42 + bump(t, 14, 3, 0.12) + bump(t, 26, 1.5, 0.08), 91 + k, 0.02),
+      load: series((t) => 0.42 + hard + bump(t, 14, 3, 0.12) + bump(t, 26, 1.5, 0.08), 91 + k, 0.02),
     };
   }
-  const norms = {
-    happy: Array(DUR).fill(0.034), surprise: Array(DUR).fill(0.041), anger: Array(DUR).fill(0.0145),
-    sad: Array(DUR).fill(0.055), fear: Array(DUR).fill(0.014), disgust: Array(DUR).fill(0.01),
-    arousal: Array(DUR).fill(0.29), valence: Array(DUR).fill(0.004), load: Array(DUR).fill(0.45),
-  };
-
   const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
 
   window.REPORT = {
-    duration: DUR,
     study: {
       name: 'Сбер — Программа долгосрочных сбережений',
       finished: '12 декабря 2026',
-      n: 212, rejected: 9, language: 'RU', sources: ['Яндекс Задания', 'OnIn'], type: 'Рекламное видео',
+      n: 212, rejected: 9, language: 'RU', sources: ['OMI', 'OnIn'], type: 'Рекламное видео',
     },
-    norms,
-    norm: { happy: 0.034, surprise: 0.041, anger: 0.0145, arousal: 0.29, valence: 0.004, load: 0.45 },
+    norm: { happy: 0.028, surprise: 0.037, anger: 0.031, sad: 0.055, fear: 0.014, disgust: 0.01, arousal: 0.276, valence: -0.022, load: 0.459 },
     segments: [
       { id: 'all', label: 'Все', n: 212 },
       { id: 'm', label: 'Мужчины', n: 98 },
@@ -50,18 +45,14 @@
       { id: 'o', label: '35–55', n: 125 },
     ],
     videos: [
-      { id: 'a', name: 'Версия А', file: 'sber_ldsp_30s_A.mp4', data: makeVideo('a', 0),
+      { id: 'a', name: 'Версия А', dur: DUR, file: 'sber_ldsp_30s_A.mp4', data: makeVideo('a', 0),
         percentile: { arousal: 31, valence: 18, load: 62 } },
-      { id: 'b', name: 'Версия Б', file: 'sber_ldsp_30s_B.mp4', data: makeVideo('b', 1),
+      { id: 'b', name: 'Версия Б', dur: DUR, file: 'sber_ldsp_30s_B.mp4', data: makeVideo('b', 1),
         percentile: { arousal: 58, valence: 54, load: 55 } },
+      { id: 'c', name: 'Версия В', dur: 15, file: 'sber_ldsp_15s.mp4', data: makeVideo('c', 1.3, 15, 0.012), percentile: { arousal: 66, valence: 61, load: 71 },
+        keyframes: [{ id: 'А', t: 1.5 }, { id: 'Б', t: 4 }, { id: 'В', t: 7 }, { id: 'Г', t: 9 }, { id: 'Д', t: 13 }] },
     ],
     segmentShift: { all: 0, m: -0.12, f: 0.1, y: 0.15, o: -0.08 },
-    fragments: [
-      { from: 0, to: 5, label: 'Появление машины' },
-      { from: 5, to: 18, label: 'Диалог о накоплениях' },
-      { from: 18, to: 24, label: 'Поездка' },
-      { from: 24, to: 30, label: 'Пэкшот' },
-    ],
     keyframes: [
       { id: 'А', t: 3, spots: [[0.52, 0.6, 0.16], [0.5, 0.36, 0.08]] },
       { id: 'Б', t: 9, spots: [[0.45, 0.32, 0.14], [0.5, 0.58, 0.08]] },
@@ -72,15 +63,15 @@
     packshot: {
       t: 26, threshold: 2.5,
       zones: [
-        { id: 'claim1', label: 'Клейм 1', box: [0.09, 0.27, 0.42, 0.34], a: 2.2, b: 2.7 },
-        { id: 'claim2', label: 'Клейм 2', box: [0.09, 0.65, 0.36, 0.12], a: 2.46, b: 2.3 },
-        { id: 'screen', label: 'Экран', box: [0.63, 0.13, 0.25, 0.73], a: 0.6, b: 1.4 },
-        { id: 'logo', label: 'Логотип', box: [0.09, 0.08, 0.22, 0.13], a: 0.9, b: 1.8 },
+        { id: 'claim1', label: 'Клейм 1', box: [0.09, 0.27, 0.42, 0.34], a: 2.2, b: 2.7, c: 2.4 },
+        { id: 'claim2', label: 'Клейм 2', box: [0.09, 0.65, 0.36, 0.12], a: 2.46, b: 2.3, c: 1.9 },
+        { id: 'screen', label: 'Экран', box: [0.63, 0.13, 0.25, 0.73], a: 0.6, b: 1.4, c: 1.1 },
+        { id: 'logo', label: 'Логотип', box: [0.09, 0.08, 0.22, 0.13], a: 0.9, b: 1.8, c: 2.6 },
       ],
       criteria: [
-        { text: 'Не больше трёх ключевых зон', a: true, b: true },
-        { text: 'Вовлечение растёт', a: false, b: true },
-        { text: 'Голос за кадром дублирует картинку', a: true, b: true },
+        { text: 'Не больше трёх ключевых зон', a: true, b: true, c: true },
+        { text: 'Вовлечение растёт', a: false, b: true, c: true },
+        { text: 'Голос за кадром дублирует картинку', a: true, b: true, c: false },
       ],
     },
     mean,
@@ -135,9 +126,10 @@
     data.anger = data.anger.map((x) => x * 0.5);
     data.arousal = data.arousal.map((x) => x + 0.015);
     data.valence = data.valence.map((x) => x + 0.012);
-    R.study = { ...R.study, name: 'Сбер — Вклад «Забота о будущем»', finished: '14 декабря 2026', n: 106, rejected: 4, sources: ['Яндекс Задания'] };
+    data.load = data.load.map((x) => x - 0.003);
+    R.study = { ...R.study, name: 'Сбер — Вклад «Забота о будущем»', finished: '14 декабря 2026', n: 106, rejected: 4, sources: ['OnIn'] };
     R.segments = [['all', 'Все', 106], ['m', 'Мужчины', 51], ['f', 'Женщины', 55], ['y', '18–34', 44], ['o', '35–55', 62]].map(([id, label, n]) => ({ id, label, n }));
-    R.videos = [{ id: 'a', name: 'Видео', file: 'sber_zabota_30s.mp4', data, percentile: { arousal: 64, valence: 71, load: 47 } }];
+    R.videos = [{ id: 'a', name: 'Видео', dur: DUR, file: 'sber_zabota_30s.mp4', data, percentile: { arousal: 64, valence: 71, load: 47 } }];
     R.cells = { my: 21, fy: 23, mo: 30, fo: 32 };
     R.answers = [SCREENER, { label: 'Опрос', qs: [
       SCORE('a', 'Насколько вам понравилось видео?', [0.01, 0.02, 0.04, 0.05, 0.1, 0.13, 0.19, 0.23, 0.14, 0.09]),

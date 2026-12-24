@@ -11,6 +11,9 @@ const P = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  bell: '<path d="M5.5 16.5c1-1.2 1.4-2.6 1.4-5.2C6.900 8 9 5.500 12 5.500S17.100 8 17.100 11.300c0 2.600.4 4 1.400 5.200z"/><path d="M12 5.500V3.500M9.700 19.500c.5.7 1.300 1.100 2.300 1.100s1.800-.4 2.300-1.100"/>',
+  chat: '<path d="M12 4c5 0 9 3.300 9 7.500S17 19 12 19c-.9 0-1.800-.1-2.700-.3L4.500 20.500l1-3.400C4 15.700 3 13.700 3 11.500 3 7.300 7 4 12 4z"/><path d="M8.500 11.500h.01M12 11.500h.01M15.500 11.500h.01"/>',
+  send: '<path d="M12 19.500V5M6 11l6-6 6 6"/>',
   play: '<path d="M8 5.5v13l11-6.5z"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   rocket: '<path d="M12 15.5 8.5 12C10 6.5 14 3.5 20.5 3.5 20.5 10 17.5 14 12 15.5z"/><path d="M8.5 12 5 11.5 7.5 8h4M12 15.5l.5 3.5L16 16.5v-4M5.5 18.5c0-1.5 1-3 2.5-3"/>',
@@ -130,7 +133,10 @@ SM.hydrateIcons = (root = document) =>
    Scenes follow the structure of a 30-second bank ad: intro → dialogue → packshot. */
 /* Real footage: frames cut from the ad every 0.5 s (media/frames/f001.jpg = 0 s). */
 SM.REAL = { n: 59, step: 0.5, pack: { t: 26, src: 'media/pack26.jpg' } };
-SM.isReal = (video) => video === 'a' || video === 'b';
+SM.isReal = (video) => 'abc'.includes(video);
+/* version «c» is a 15-second cut of the same ad: [from, to, second of the full ad it starts at] */
+SM.CUTS = { c: [[0, 3, 2], [3, 8, 8], [8, 11, 20], [11, 15, 24]] };
+SM.srcTime = (video, t) => { const k = SM.CUTS[video]?.find(([, to], i, all) => t < to || i === all.length - 1); return k ? k[2] + t - k[0] : t; };
 SM.realSrc = (t) => `media/frames/f${String(Math.min(SM.REAL.n, Math.max(1, Math.round(t / SM.REAL.step) + 1))).padStart(3, '0')}.jpg`;
 SM.frameImgs = {};
 (() => {
@@ -140,6 +146,7 @@ SM.frameImgs = {};
 })();
 SM.drawFrame = (ctx, w, h, t, video = 'a') => {
   if (SM.isReal(video)) {
+    t = SM.srcTime(video, t);
     const src = Math.abs(t - SM.REAL.pack.t) < 0.3 ? SM.REAL.pack.src : SM.realSrc(t);
     const im = SM.frameImgs[src];
     if (im && im.complete && im.naturalWidth) { ctx.drawImage(im, 0, 0, w, h); return; }
@@ -192,7 +199,7 @@ SM.drawFrame = (ctx, w, h, t, video = 'a') => {
   function roundRect(c, x, y, rw, rh, r) { c.beginPath(); c.roundRect(x, y, rw, rh, r); }
 };
 SM.frameURL = (t, w = 160, h = 90, video) => {
-  if (SM.isReal(video)) return SM.realSrc(t);
+  if (SM.isReal(video)) return SM.realSrc(SM.srcTime(video, t));
   const c = document.createElement('canvas');
   c.width = w * 2; c.height = h * 2;
   const ctx = c.getContext('2d'); ctx.scale(2, 2);

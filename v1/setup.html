@@ -7,13 +7,14 @@
   <title>Новое исследование — SenseMachine</title>
   <link rel="preconnect" href="https://rsms.me/">
   <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
-  <link rel="icon" type="image/svg+xml" href="media/logo-icon.svg?v=100">
-  <link rel="stylesheet" href="css/app.css?v=100">
-  <link rel="stylesheet" href="css/setup.css?v=100">
+  <link rel="icon" type="image/svg+xml" href="media/logo-icon.svg?v=103">
+  <link rel="stylesheet" href="css/app.css?v=103">
+  <link rel="stylesheet" href="css/chat.css?v=103">
+  <link rel="stylesheet" href="css/setup.css?v=103">
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="index.html"><img src="media/logo-icon.svg?v=100" alt="SenseMachine" width="28" height="28"></a>
+    <a class="brand" href="index.html"><img src="media/logo-icon.svg?v=103" alt="SenseMachine" width="28" height="28"></a>
     <nav class="crumbs" aria-label="Навигация">
       <a href="index.html">Исследования</a><span class="sep" data-icon="chevron" aria-hidden="true"></span>
       <span class="here" aria-current="page" id="crumbName">Новое исследование</span>
@@ -59,7 +60,7 @@
       <section class="card sec wiz-sec" id="s-screen" data-step="2">
         <div class="sec-head"><h2>Скринер</h2>
           <button class="badge badge-todo" id="pathTodo" type="button" hidden><i></i><span></span></button><button class="icon-btn" type="button" data-explain aria-expanded="false" aria-label="Подробнее"><span data-icon="info"></span></button></div>
-        <div class="explain"><div><p>Скринер отбирает респондентов: кто не подходит, видео не увидит. Нужен хотя бы один вопрос. Без условий каждый посмотрит все видео. Условия показа делят людей на группы: каждая увидит своё видео, и рекомендуемое число респондентов вырастет.</p></div></div>
+        <div class="explain"><div><p>Скринер отбирает респондентов: кто не подходит, видео не увидит. Нужен хотя бы один вопрос. Без условий каждый посмотрит все видео. Условия показа делят людей по ответам: каждая группа увидит своё видео. «Одно видео на человека» делит людей между видео по очереди. В обоих случаях рекомендуемое число респондентов вырастет.</p></div></div>
         <p class="hint path-note" id="pathNote" hidden>При таких условиях часть людей не увидит ни одного видео. Отсейте их в скринере или оставьте одно видео без условия</p>
         <ol class="path" id="path"></ol>
         <div class="stage aud-stage flat">
@@ -124,7 +125,6 @@
         <p class="sub">Запущено <span id="cWhen">сегодня</span> в 14:32 · <span id="cMeta"></span></p>
       </div>
       <div class="collect-actions">
-        <button class="btn" id="editBtn" type="button" hidden>Изменить исследование</button>
         <button class="btn" id="pauseBtn" type="button">Приостановить</button>
         <button class="btn btn-primary" id="finishSim" type="button"><span data-icon="spark"></span>Показать готовый отчёт</button>
       </div>
@@ -135,11 +135,15 @@
         <div class="card-head"><h2 class="h-sm">Подготовка</h2></div>
         <ol class="prep-steps" id="prepSteps" aria-live="polite"></ol>
         <div class="quote" id="quoteBox" hidden></div>
-        <button class="btn btn-primary btn-lg" id="startBtn" type="button"></button>
+        <div class="prep-actions">
+          <button class="btn btn-primary btn-lg" id="startBtn" type="button"></button>
+          <button class="btn" id="editBtn" type="button">Изменить исследование</button>
+          <button class="btn" id="managerBtn" type="button">Связаться с менеджером</button>
+        </div>
       </section>
 
       <section class="card card-pad progress-card" id="progressCard">
-        <div class="card-head"><h2 class="h-sm">Прогресс</h2></div>
+        <div class="card-head"><h2 class="h-sm">Прогресс</h2><span class="hint left-days" id="pLeft"></span></div>
         <div class="big-progress">
           <div class="bp-num"><b id="pDone">0</b><span>из <span id="pGoal">200</span></span></div>
           <div class="bar"><span class="bar-done" id="barDone"></span><span class="bar-proc" id="barProc"></span></div>
@@ -152,11 +156,11 @@
         <div class="cquotas" id="cQuotas" hidden></div>
         <div class="funnel">
           <div><span>Открыли ссылку</span><b id="fOpen">0</b></div>
-          <div><span>Прошли скринер</span><b id="fScr">0</b></div>
           <div><span>Разрешили камеру</span><b id="fCam">0</b></div>
+          <div><span>Прошли скринер</span><b id="fScr">0</b></div>
           <div><span>Досмотрели</span><b id="fDone">0</b></div>
         </div>
-        <p class="hint funnel-note">Списано <b id="cSpent">0</b>, в резерве <b id="cReserve">0</b>. Списываем только за тех, кто дошёл до конца, остаток вернётся на баланс. Камеру разрешают не все, это нормально.</p>
+        <p class="hint funnel-note">Списано <b id="cSpent">0</b>, в резерве <b id="cReserve">0</b>. Списываем только за тех, кто дошёл до конца, остаток вернётся на баланс. Камеру разрешает примерно каждый десятый, это нормально.</p>
       </section>
 
       <section class="card card-pad">
@@ -183,7 +187,8 @@
     </div>
   </dialog>
 
-  <script src="js/common.js?v=100"></script>
-  <script src="js/setup.js?v=100"></script>
+  <script src="js/common.js?v=103"></script>
+  <script src="js/chat.js?v=103"></script>
+  <script src="js/setup.js?v=103"></script>
 </body>
 </html>

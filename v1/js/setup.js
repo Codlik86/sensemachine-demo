@@ -122,6 +122,7 @@
 
   const state = {
     name: '', videos: [], threshold: 25, shuffle: true,
+    one: false, // several videos: false — everyone watches all of them, true — each person gets one
     screener: [],
     /* ordered, movable part of the path. video: { vid, qs } · survey: { name, qs } */
     steps: [], // the survey is optional: none until the person adds one on step 4
@@ -131,7 +132,9 @@
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const videoOf = (st) => state.videos.find((v) => v.id === st.vid);
   const listOf = (g) => (g === 'screener' ? state.screener : state.steps.find((x) => x.id == g)?.qs);
-  const isShuffled = () => state.shuffle && state.videos.length > 1;
+  // one video per person: people go to the videos in turn. Order and conditions wait, untouched, for the other mode
+  const isSplit = () => state.one && state.videos.length > 1;
+  const isShuffled = () => state.shuffle && state.videos.length > 1 && !isSplit();
 
   /* ---------- autosave indicator ---------- */
   let saveTimer;
@@ -207,8 +210,7 @@
     renderVideos(); renderPath(); touch();
     const tick = setInterval(() => {
       v.progress = Math.min(1, v.progress + 0.12 + Math.random() * 0.1);
-      const bar = document.querySelector(`[data-vid="${v.id}"] .uploading span`);
-      if (bar) bar.style.setProperty('--p', v.progress);
+      document.querySelectorAll(`[data-up="${v.id}"] span`).forEach((bar) => bar.style.setProperty('--p', v.progress));
       if (v.progress >= 1) { clearInterval(tick); setTimeout(() => { renderVideos(); renderPath(); touch(); }, 220); }
     }, 160);
   };
@@ -220,6 +222,7 @@
   // a file dropped past the area must not replace the page
   ['dragover', 'drop'].forEach((ev) => window.addEventListener(ev, (e) => e.preventDefault()));
 
+  const uploadBar = (v) => `<div class="uploading" data-up="${v.id}" role="progressbar" aria-label="Загружаем ${esc(v.file)}"><span style="--p:${v.progress}"></span></div>`;
   function renderVideos() {
     const list = $('#videoList');
     list.innerHTML = state.videos.map((v) => {
@@ -228,7 +231,7 @@
         <div class="thumb">${ready ? `<img alt="" src="${thumbOf(v)}"><span class="dur">${clock(v.dur)}</span>` : ''}</div>
         <div class="vid-main">
           <div class="vid-name"><input value="${esc(v.name)}" aria-label="Название видео" data-k="name"></div>
-          ${ready ? `<small>${esc(v.file)}</small>` : `<div class="uploading" role="progressbar" aria-label="Загружаем ${esc(v.file)}"><span style="--p:${v.progress}"></span></div>`}
+          ${ready ? `<small>${esc(v.file)}</small>` : uploadBar(v)}
         </div>
         ${ready ? `<select class="select" data-k="type" aria-label="Тип видео" title="С нормами этого типа сравним результат">${VIDEO_TYPES.map((t) => `<option ${t === v.type ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}
         <button class="btn btn-ghost btn-icon" data-del aria-label="Удалить видео">${SM.icon('trash')}</button>
@@ -360,13 +363,60 @@
   const extraSteps = () => state.steps.filter((st) => st.kind === 'survey' || st.extra || st.qs.length);
   /* step 2: who sees which video. The same condition the card had in the path, nothing new */
   function videoCondHTML(st) {
-    const v = videoOf(st), ready = v.progress >= 1;
+    const v = videoOf(st), ready = v.progress >= 1, split = isSplit(), cond = !split && st.cond;
+    const who = split ? `Группа ${vidSteps().indexOf(st) + 1}` : cond ? 'Видят те, кто подходит под условие' : 'Видят все, кто прошёл скринер';
     return `<div class="vc step-card on-tile" data-sid="${st.id}">
-      <div class="sc-head">${isShuffled() || viewsOf().max < 2 ? '' : `<button class="grip" type="button" aria-label="Переместить видео" title="Переместить">${SM.icon('grip')}</button>`}<span class="thumb">${ready ? `<img alt="" src="${thumbOf(v)}">` : ''}</span>
-        <span class="sc-text"><b>${esc(v.name) || 'Без названия'}</b><small>${st.cond ? 'Видят те, кто подходит под условие' : 'Видят все, кто прошёл скринер'}</small></span>
-        ${st.cond ? '' : condButton(st)}</div>
-      ${st.cond ? `<div class="sc-body">${condTile(st)}</div>` : ''}
+      <div class="sc-head">${isShuffled() || split || viewsOf().max < 2 ? '' : `<button class="grip" type="button" aria-label="Переместить видео" title="Переместить">${SM.icon('grip')}</button>`}<span class="thumb">${ready ? `<img alt="" src="${thumbOf(v)}">` : ''}</span>
+        <span class="sc-text"><b>${esc(v.name) || 'Без названия'}</b>${ready ? `<small>${who}</small>` : uploadBar(v)}</span>
+        ${split ? shareCell(st) : cond || vidSteps().length < 2 ? '' : condButton(st)}
+        <button class="btn btn-ghost btn-icon" type="button" data-delstep aria-label="Удалить видео" title="Удалить видео">${SM.icon('trash')}</button></div>
+      ${cond ? `<div class="sc-body">${condTile(st)}</div>` : ''}
     </div>`;
+  }
+
+  /* one video per person: how many people each video gets. st.n is the number, st.w the proportion it came from,
+     so dragging the total down and back does not wear the proportions away */
+  const shareNote = (st) => `${state.n ? Math.round(st.n / state.n * 100) : 0}%`;
+  const shareCell = (st) => `<span class="share"><span class="num-wrap"><input class="input num" data-share inputmode="numeric" maxlength="5" value="${st.n}" aria-label="${esc(videoOf(st).name)}: сколько человек посмотрит"><i>чел.</i></span><span class="quota-n" data-share-pct>${shareNote(st)}</span></span>`;
+  function spread(total) {
+    const vids = vidSteps(), w = vids.reduce((a, st) => a + st.w, 0) || 1;
+    const g = vids.map((st) => ({ st, raw: total * st.w / w }));
+    g.forEach((k) => { k.st.n = Math.floor(k.raw); });
+    let left = total - g.reduce((a, k) => a + k.st.n, 0);
+    [...g].sort((a, b) => (b.raw % 1) - (a.raw % 1)).forEach((k) => { if (left > 0) { k.st.n++; left--; } });
+    // a video that is in the study is watched by somebody
+    if (total >= vids.length) vids.filter((st) => !st.n).forEach((st) => { vids.reduce((a, b) => (b.n > a.n ? b : a)).n--; st.n = 1; });
+  }
+  function setShare(st, raw) {
+    st.n = Math.max(0, Math.min(10000, parseInt(raw, 10) || 0));
+    vidSteps().forEach((x) => { x.w = x.n; });
+    touch();
+  }
+  // typing keeps focus: the other numbers change in place
+  function refreshShares() {
+    if (!isSplit()) return;
+    vidSteps().forEach((st) => {
+      const box = $(`.vc[data-sid="${st.id}"] .share`), i = box?.querySelector('input'); if (!i) return;
+      if (document.activeElement !== i) i.value = st.n;
+      i.classList.toggle('warn', st.n < MIN_PER_VIDEO);
+      box.querySelector('[data-share-pct]').textContent = shareNote(st);
+    });
+  }
+  // each mode keeps its own number of people; with one video per person the audience is the sum over the videos
+  let wasSplit = false;
+  function syncMode() {
+    const on = isSplit();
+    if (on !== wasSplit) {
+      if (on) state.all = { n: state.n, nTouched: state.nTouched };
+      else Object.assign(state, state.all);
+      wasSplit = on;
+    }
+    if (on) {
+      vidSteps().forEach((st) => { st.n ??= MIN_PER_VIDEO; st.w ??= st.n; });
+      state.n = vidSteps().reduce((a, st) => a + st.n, 0);
+    }
+    if (document.activeElement !== nInput) nInput.value = state.n;
+    if (document.activeElement !== nRange) nRange.value = Math.min(1000, state.n);
   }
 
   const qList = (items, g) => (items.length ? `<ol class="q-list">${items.map((x) => qHTML(x, g)).join('')}</ol>` : '');
@@ -433,9 +483,9 @@
     if (!state.screener.includes(owner)) {
       const at = state.steps.findIndex((st) => st === owner || st.qs.includes(owner)), me = state.steps[at];
       const vids = state.steps.map((st, i) => (st.kind === 'video' ? i : -1)).filter((i) => i >= 0);
-      const limit = isShuffled() && me.kind === 'video' ? vids[0] : at;
+      const mixed = isShuffled() || isSplit(), limit = mixed && me.kind === 'video' ? vids[0] : at;
       state.steps.slice(0, limit).forEach((st) => {
-        if (st.kind === 'video' && isShuffled() && vids.at(-1) > at) return;
+        if (st.kind === 'video' && (isSplit() || (mixed && vids.at(-1) > at))) return;
         groups.push({ label: st.kind === 'video' ? videoOf(st)?.name || 'Видео' : st.name || 'Опрос', qs: st.qs });
       });
       if (me !== owner) groups.push({ label: me.kind === 'video' ? videoOf(me)?.name || 'Видео' : me.name || 'Опрос', qs: until(me.qs) });
@@ -693,7 +743,7 @@
     ...(state.screener.length ? [] : [{ step: 'screener' }]),
     ...state.screener.filter(questionIssue).map((q) => ({ q })),
     ...state.steps.flatMap((st) => [
-      ...(condFail(st) ? [{ cond: st }] : []),
+      ...(condFail(st) && !(isSplit() && st.kind === 'video') ? [{ cond: st }] : []),
       ...(st.kind === 'survey' && !st.qs.length ? [{ step: st.id }] : st.qs.filter(questionIssue).map((q) => ({ q }))),
     ]),
   ];
@@ -726,7 +776,7 @@
     state.steps.forEach((st) => { const h = $(`[data-sid="${st.id}"] .sc-head`); if (h) emptyHead(h, st.kind === 'survey' && !st.qs.length); });
     const opened = ownerByKey(state.openQ), dead = $('.q.open [data-dead], .cond-tile.open [data-dead]');
     if (dead && opened?.cond) dead.hidden = !condDead(opened);
-    $('#pathNote').hidden = !someSeeNothing();
+    $('#pathNote').hidden = isSplit() || !someSeeNothing();
     const n = issuesOn(2), b = $('#pathTodo');
     b.hidden = !n; b.lastElementChild.textContent = state.screener.length ? `Осталось заполнить: ${n}` : 'Нужен хотя бы один вопрос';
     renderNav();
@@ -748,6 +798,7 @@
 
   let lastOpen = null;
   function renderPath() {
+    syncMode();
     if (lastOpen && lastOpen !== state.openQ) {
       const left = ownerByKey(lastOpen);
       if (left && !left.kind) left.seen = true;
@@ -768,9 +819,14 @@
           <button class="chip-btn" data-lib="screener">${SM.icon('plus')}Свой вопрос</button>
         </div>
       </li>
-      ${vids.length > 1 ? `<li class="stage flat vc-stage">
+      ${vids.length ? `<li class="stage flat vc-stage">
         <div class="stage-head"><h3>Условия показа видео</h3>${viewsOf().max > 1 ? `<label class="shuffle">Случайный порядок<span class="switch"><input type="checkbox" role="switch" data-order ${state.shuffle ? 'checked' : ''}><span></span></span></label>` : ''}</div>
+        ${vids.length > 1 ? `<div class="vc-mode"><div class="seg" role="group" aria-label="Сколько видео смотрит каждый">
+          <button type="button" data-one="0" aria-pressed="${!state.one}">Все видео</button>
+          <button type="button" data-one="1" aria-pressed="${state.one}">Одно видео на человека</button></div>
+          ${state.one ? '<p class="hint">Кто прошёл скринер, попадает в группы по очереди</p>' : ''}</div>` : ''}
         <div class="vc-list">${vids.map(videoCondHTML).join('')}</div>
+        <button class="chip-btn vc-add" type="button" data-addvideo>${SM.icon('plus')}Добавить видео</button>
       </li>` : ''}`;
     $('#path2').innerHTML = `
       ${extraSteps().map((st) => (st.kind === 'survey' ? surveyHTML(st) : stepHTML(st))).join('')}
@@ -835,6 +891,11 @@
       const btn = t.closest('[data-lib]'); libTarget = btn.dataset.lib;
       lib.querySelector('[data-type=open]').hidden = libTarget === 'screener'; // the screener sorts people by exact answers
       e.stopPropagation(); popAt(lib, btn); return;
+    }
+    const md = t.closest('[data-one]');
+    if (md) {
+      const one = md.dataset.one === '1'; if (one === state.one) return;
+      state.one = one; state.openQ = null; renderPath(); touch(); $(`[data-one="${+one}"]`).focus({ preventScroll: true }); return;
     }
     if (t.closest('[data-samplevideo]')) { addVideo(FILE_POOL[state.videos.length % FILE_POOL.length], state.steps.length); return; }
     const av = t.closest('[data-addvideo]'); if (av) { pick(av.dataset.addvideo === 'end' ? state.steps.length : null); return; }
@@ -912,6 +973,7 @@
   onPath('input', (e) => {
     if ('sname' in e.target.dataset) { state.steps.find((x) => x.id == e.target.closest('[data-sid]').dataset.sid).name = e.target.value; touch(); return; }
     if (e.target.closest('.cond')) { if (e.target.matches('input')) condChange(e.target); return; }
+    if ('share' in e.target.dataset) { setShare(vidSteps().find((x) => x.id == e.target.closest('[data-sid]').dataset.sid), e.target.value); return; }
     const { item, li } = findQ(e.target); if (!item) return;
     if (e.target.matches('.grow') && e.target.value.includes('\n')) e.target.value = e.target.value.replace(/\s*\n\s*/g, ' ');
     if (e.target.dataset.pct) { setPct(item, e.target.dataset.pct, e.target.value); return; }
@@ -927,6 +989,11 @@
   onPath('change', (e) => {
     if ('order' in e.target.dataset) { state.shuffle = e.target.checked; renderPath(); touch(); $('[data-order]').focus({ preventScroll: true }); return; }
     if (e.target.closest('.cond')) { if (e.target.matches('select')) condChange(e.target); return; }
+    if ('share' in e.target.dataset) {
+      const st = vidSteps().find((x) => x.id == e.target.closest('[data-sid]').dataset.sid);
+      if (st.n < 10) setShare(st, 10);
+      e.target.value = st.n; return;
+    }
     const { item } = findQ(e.target); if (!item) return;
     if (e.target.dataset.scale) {
       setField(item, e.target.dataset.scale, e.target.value);
@@ -972,35 +1039,44 @@
   const vidSteps = () => state.steps.filter((st) => st.kind === 'video');
   const groupsOf = () => vidSteps().filter((st) => st.cond).length;
   // a video without a condition is one more group: everyone, besides those picked by conditions
-  const minN = () => { const g = groupsOf(), free = vidSteps().length - g; return MIN_PER_VIDEO * (g ? g + (free ? 1 : 0) : 1); };
+  const minN = () => { if (isSplit()) return MIN_PER_VIDEO * vidSteps().length; const g = groupsOf(), free = vidSteps().length - g; return MIN_PER_VIDEO * (g ? g + (free ? 1 : 0) : 1); };
+  const isLow = () => (isSplit() ? vidSteps().some((st) => st.n < MIN_PER_VIDEO) : state.n < minN());
   const nRange = $('#nRange'), nInput = $('#n');
   const setN = (v, from) => {
     v = Math.max(0, Math.round(v));
+    if (isSplit()) spread(v);
+    else if (from) state.nTouched = true;
     state.n = v;
-    if (from) state.nTouched = true;
     if (from !== 'range') nRange.value = Math.min(1000, v);
     if (from !== 'input') nInput.value = v;
     renderTarget(); touch();
   };
   // until the person sets the number, it follows the recommendation
-  const followMin = () => { if (!state.nTouched && state.n !== minN()) { state.n = minN(); nRange.value = state.n; nInput.value = state.n; } };
+  const followMin = () => { syncMode(); if (!isSplit() && !state.nTouched && state.n !== minN()) { state.n = minN(); nRange.value = state.n; nInput.value = state.n; } };
   function renderTarget() {
     const g = groupsOf(), min = minN(), vids = vidSteps().length;
-    $('#nHint').textContent = (g ? `Рекомендуем от ${SM.fmt(min)}: видео смотрят разные группы, каждой нужно ${MIN_PER_VIDEO} человек`
-      : vids > 1 ? `Рекомендуем от ${MIN_PER_VIDEO}: все смотрят все видео по очереди` : `Рекомендуем от ${MIN_PER_VIDEO}: меньше — эмоции могут быть неустойчивыми`);
-    const low = state.n < min, w = $('#nWarn');
+    const cut = (st) => { const t = videoOf(st).name.trim() || 'Без названия'; return `«${t.length > 24 ? `${t.slice(0, 23)}…` : t}»`; };
+    refreshShares();
+    $('#nHint').textContent = (isSplit() ? `Рекомендуем от ${SM.fmt(min)}, по ${MIN_PER_VIDEO} на видео. ${vids === 2 ? `Группа 1 смотрит ${cut(vidSteps()[0])}, группа 2 — ${cut(vidSteps()[1])}` : 'Каждая группа смотрит своё видео'}`
+      : g ? `Рекомендуем от ${SM.fmt(min)}: видео смотрят разные группы, каждой нужно ${MIN_PER_VIDEO} человек`
+      : vids > 1 ? `Рекомендуем от ${MIN_PER_VIDEO}: все смотрят все видео ${isShuffled() ? 'в случайном порядке' : 'по очереди, как вы их расположили'}` : `Рекомендуем от ${MIN_PER_VIDEO}: меньше — эмоции могут быть неустойчивыми`);
+    const low = isLow(), few = isSplit() ? vidSteps().filter((st) => st.n < MIN_PER_VIDEO) : [], w = $('#nWarn');
     w.hidden = !low;
-    if (low) w.innerHTML = `${SM.icon('alert')}<span>Меньше рекомендуемого. Результаты по эмоциям могут быть неустойчивыми</span><button class="link-btn" type="button" data-setmin>Поставить ${SM.fmt(min)}</button>`;
+    if (low) w.innerHTML = `${SM.icon('alert')}<span>${few.length ? `Меньше ${MIN_PER_VIDEO} человек на ${few.length === 1 ? esc(cut(few[0])) : `${few.length} видео`}` : 'Меньше рекомендуемого'}. Результаты по эмоциям могут быть неустойчивыми</span><button class="link-btn" type="button" data-setmin>Поставить ${SM.fmt(few.length ? MIN_PER_VIDEO : min)}</button>`;
     nInput.classList.toggle('warn', low);
   }
   nRange.addEventListener('input', () => setN(+nRange.value, 'range'));
   nInput.addEventListener('input', () => setN(+nInput.value || 0, 'input'));
   nInput.addEventListener('change', () => { if (state.n < 50) setN(50, 'input'); nInput.value = state.n; });
-  $('#nWarn').addEventListener('click', (e) => { if (e.target.closest('[data-setmin]')) { setN(minN(), 'button'); nInput.focus(); } });
+  $('#nWarn').addEventListener('click', (e) => { if (e.target.closest('[data-setmin]')) {
+    if (isSplit()) { vidSteps().forEach((st) => { st.n = Math.max(st.n, MIN_PER_VIDEO); st.w = st.n; }); touch(); } else setN(minN(), 'button');
+    nInput.focus();
+  } });
 
   /* how many videos one person watches. Without conditions everyone watches all of them, in order or shuffled.
      With conditions the screener splits people, so we look for the largest set of videos one person can get */
   function viewsOf() {
+    if (isSplit()) return { max: 1, min: 1 };
     const vids = vidSteps(), cond = vids.filter((st) => st.cond), free = vids.length - cond.length;
     const good = cond.filter((st) => !condFail(st)); // an unfinished condition counts as a group of its own
     const seen = [];
@@ -1060,7 +1136,7 @@
       c.total > BALANCE && { text: `Не хватает ${rub(c.total - BALANCE)} на балансе`, step: 2 },
       srv && { text: `Опрос: осталось заполнить ${srv}`, step: 4 },
     ].filter(Boolean);
-    const warns = state.n < minN() ? [{ text: `Выборка меньше рекомендуемой (${SM.fmt(minN())})`, step: 2 }] : [];
+    const warns = isLow() ? [{ text: isSplit() ? `Меньше ${MIN_PER_VIDEO} человек на видео` : `Выборка меньше рекомендуемой (${SM.fmt(minN())})`, step: 2 }] : [];
     return { cost: c, ready, items, warns, ok: !items.length };
   };
   function renderSummary() {
@@ -1109,7 +1185,7 @@
       const t = state.videos.length, ok = !!state.name && t > 0 && state.videos.every((v) => v.progress >= 1);
       return { ok, sub: t ? `${t} видео` : 'Видео не загружено' };
     }
-    if (n === 2) { const k = issuesOn(2), q = state.screener.length; return { ok: q > 0 && !k, todo: k || state.n < minN(), sub: k ? `Осталось: ${k}` : `${q} ${SM.plural(q, 'вопрос', 'вопроса', 'вопросов')}, ${SM.fmt(state.n)} чел.` }; }
+    if (n === 2) { const k = issuesOn(2), q = state.screener.length; return { ok: q > 0 && !k, todo: k || isLow(), sub: k ? `Осталось: ${k}` : `${q} ${SM.plural(q, 'вопрос', 'вопроса', 'вопросов')}, ${SM.fmt(state.n)} чел.` }; }
     if (n === 3) { const p = picked(); return { ok: p.length > 0, sub: !p.length ? 'Не выбрано' : p.length > 1 ? `Выбрано: ${p.length}` : p[0].name }; }
     const k = issuesOn(4), q = state.steps.reduce((a, st) => a + st.qs.length, 0);
     return { ok: !k, todo: k, sub: k ? `Осталось: ${k}` : q ? `${q} ${SM.plural(q, 'вопрос', 'вопроса', 'вопросов')}` : 'Необязательно' };
@@ -1208,28 +1284,42 @@
   const LINK = 'sm.pro/s/k7Qm2x';
   let quote = null, quoteTimer, inPrep = false;
   // what the price depends on: change any of it and platforms count again
-  const scope = () => JSON.stringify([state.screener, state.steps, state.n, state.shuffle, [...state.sources].sort()], (k, v) => (k === 'seen' || k === 'fresh' ? undefined : v));
+  const scope = () => JSON.stringify([state.screener, isSplit() ? vidSteps().map((st) => [st.vid, st.n]) : state.steps.map(({ n, w, ...st }) => st), state.n, isSplit() || state.shuffle, isSplit(), [...state.sources].sort()], (k, v) => (k === 'seen' || k === 'fresh' ? undefined : v));
   function makeQuote() {
     let list = pickedPanels().map((s) => s.id);
     const order = ['onin', 'anketolog', 'tiburon', 'omi'], room = () => list.reduce((a, id) => a + QUOTES[id].cap, 0);
     if (state.sources.has('sm')) order.forEach((id) => { if ((!list.length || room() < state.n) && !list.includes(id)) list.push(id); });
-    // evenly, but nobody brings more than they have
-    const got = Object.fromEntries(list.map((id) => [id, 0]));
     // the own link takes an equal share until we know how to split people between sources
-    let left = Math.min(state.n - (state.sources.has('own') ? Math.round(state.n / (list.length + 1)) : 0), room());
+    const want = state.n - (state.sources.has('own') ? Math.round(state.n / (list.length + 1)) : 0);
+    return countQuote({ list, want, off: new Set(), scope: scope() });
+  }
+  // the client may start with some of the platforms: people of an unticked one move to the rest
+  function countQuote(quo) {
+    const list = quo.list.filter((id) => !quo.off.has(id)), got = Object.fromEntries(quo.list.map((id) => [id, 0]));
+    // evenly, but nobody brings more than they have
+    let left = Math.min(quo.want, list.reduce((a, id) => a + QUOTES[id].cap, 0));
     while (left > 0) {
       const open = list.filter((id) => got[id] < QUOTES[id].cap), part = Math.ceil(left / open.length);
       open.forEach((id) => { const k = Math.min(part, left, QUOTES[id].cap - got[id]); got[id] += k; left -= k; });
     }
     const hard = 1 + 0.08 * Math.max(0, state.screener.length - 2); // a longer screener makes people rarer
-    const rows = list.map((id) => ({ s: SOURCES.find((x) => x.id === id), n: got[id], price: Math.round(QUOTES[id].price * hard / 10) * 10 }));
-    return { rows, total: rows.reduce((a, r) => a + r.n * r.price, 0), short: state.n - rows.reduce((a, r) => a + r.n, 0), scope: scope() };
+    const rows = quo.list.map((id) => ({ s: SOURCES.find((x) => x.id === id), n: got[id], on: !quo.off.has(id), price: Math.round(QUOTES[id].price * hard / 10) * 10 }));
+    return Object.assign(quo, { rows, total: rows.reduce((a, r) => a + r.n * r.price, 0), short: state.n - rows.reduce((a, r) => a + r.n, 0) });
   }
+  /* roughly how long: platforms work side by side, so the busiest one sets the pace. A made-up pace, always a range */
+  function daysOf(part = 1) {
+    const most = Math.max(0, ...(paidPeople() && quote ? quote.rows : []).map((r) => r.n)); if (!most) return '';
+    const lo = 1 + Math.ceil(most / 50), a = Math.max(1, Math.ceil(lo * part)), b = Math.max(a + 1, Math.ceil(lo * 1.5 * part));
+    return `${a}–${b} ${SM.plural(b, 'день', 'дня', 'дней')}`;
+  }
+  // the chat with the manager appears with the preparation and goes on into the report
+  const chatId = new URLSearchParams(location.search).get('study') || `new-${Date.now()}`;
   function showStage(prep) {
+    SM.chat.mount({ study: { id: chatId, name: state.name }, stage: prep ? 'prep' : 'collect' });
     $('#setupView').hidden = true; $('#collectView').hidden = false;
     $('#cTitle').textContent = state.name;
     $('#cBadge').className = `badge ${prep ? 'c-amber' : 'c-green'}`; $('#cBadge').lastChild.textContent = prep ? 'Подготовка' : 'Идёт сбор';
-    ['#prepCard', '#editBtn'].forEach((k) => { $(k).hidden = !prep; });
+    $('#prepCard').hidden = !prep;
     ['#progressCard', '#pauseBtn', '#finishSim'].forEach((k) => { $(k).hidden = prep; });
     const ready = state.videos.filter((v) => v.progress >= 1).length;
     $('#cMeta').textContent = `${ready} видео · ${people(state.n)}`;
@@ -1243,13 +1333,13 @@
     clearTimeout(quoteTimer);
     if (paidPeople() && !quote) {
       if (instant) quote = makeQuote();
-      else quoteTimer = setTimeout(() => { quote = makeQuote(); renderPrep(); SM.toast('Цена респондентов готова'); }, 5000);
+      else quoteTimer = setTimeout(() => { quote = makeQuote(); renderPrep(); SM.toast('Цена респондентов готова'); SM.chat.notify('price'); }, 5000);
     }
     renderPrep();
   }
   function renderPrep() {
-    const c = costOf(), paid = paidPeople(), own = state.sources.has('own'), q = paid ? quote : null, wait = paid && !q;
-    const need = q ? c.total + q.total - BALANCE : 0, short = q && q.short > 0 && !own;
+    const c = costOf(), paid = paidPeople(), own = state.sources.has('own'), q = paid ? quote : null, wait = paid && !q, many = q && q.rows.length > 1, none = many && q.rows.every((r) => !r.on);
+    const need = q ? c.total + q.total - BALANCE : 0, short = q && !none && q.short > 0 && !own;
     const step = (cls, title, text) => `<li class="${cls}"><span class="c">${cls === 'done' ? SM.icon('check') : ''}</span><div><b>${title}</b>${text ? `<small>${text}</small>` : ''}</div></li>`;
     $('#prepSteps').innerHTML = [
       step('done', 'Исследование запущено', `В резерве ${c.upTo ? 'до ' : ''}${rub(c.total)} за обработку видео`),
@@ -1259,30 +1349,39 @@
     ].filter(Boolean).join('');
     $('#quoteBox').hidden = !q;
     if (q) {
-      $('#quoteBox').innerHTML = `<h3>Респонденты</h3>
-        <div class="quote-rows">${q.rows.map((r) => `<div class="quote-row">${srcTile(r.s)}<b>${r.s.name}</b><span>${people(r.n)} × ${rub(r.price)}</span><b class="sum">${rub(r.n * r.price)}</b></div>`).join('')}</div>
+      const row = (r) => `${srcTile(r.s)}<b>${r.s.name}</b><span>${r.on ? `${people(r.n)} × ${rub(r.price)}` : `${rub(r.price)} за человека`}</span><b class="sum">${r.on ? rub(r.n * r.price) : '—'}</b>`;
+      $('#quoteBox').innerHTML = `<div><h3>Респонденты</h3>${many ? '<p class="hint">Отметьте площадки, с которых начнём</p>' : ''}</div>
+        <div class="quote-rows">${q.rows.map((r) => (many ? `<label class="quote-row can-pick ${r.on ? '' : 'off'}"><input class="tickbox" type="checkbox" data-panel="${r.s.id}" ${r.on ? 'checked' : ''}>${row(r)}</label>` : `<div class="quote-row">${row(r)}</div>`)).join('')}</div>
         <div class="quote-total"><span>К оплате за респондентов</span><b>${rub(q.total)}</b></div>
-        ${short ? `<p class="target-warn">${SM.icon('alert')}<span>Площадки соберут ${SM.fmt(state.n - q.short)} из ${SM.fmt(state.n)}. Добавьте площадку или уменьшите число респондентов</span></p>`
+        ${none || short ? '' : `<p class="hint">${own ? 'Площадки соберут свою часть' : 'Соберём'} примерно за ${daysOf()}</p>`}
+        ${none ? `<p class="target-warn">${SM.icon('alert')}<span>Выберите хотя бы одну площадку</span></p>`
+          : short ? `<p class="target-warn">${SM.icon('alert')}<span>${q.off.size ? 'Выбранные площадки' : 'Площадки'} соберут ${SM.fmt(state.n - q.short)} из ${SM.fmt(state.n)}. ${q.off.size ? 'Отметьте ещё одну, добавьте новую' : 'Добавьте площадку'} или уменьшите число респондентов</span></p>`
           : q.short > 0 ? `<p class="hint">Ещё ${people(q.short)} нужно собрать по своей ссылке</p>`
           : need > 0 ? `<p class="target-warn">${SM.icon('alert')}<span>Не хватает ${rub(need)} на балансе</span></p>` : '<p class="hint">Зарезервируем вместе с обработкой видео, спишем только за тех, кто досмотрел до конца</p>'}`;
     }
     const go = $('#startBtn');
-    go.hidden = wait; go.disabled = !short && need > 0;
+    go.hidden = wait; go.disabled = none || (!short && need > 0);
     go.dataset.act = short ? 'add' : 'start';
     go.innerHTML = short ? `${SM.icon('plus')}Добавить площадку` : `${SM.icon('rocket')}${paid ? 'Согласиться и начать сбор' : 'Начать сбор'}`;
     renderLinks(true);
   }
   $('#startBtn').addEventListener('click', (e) => {
     if (e.currentTarget.dataset.act === 'add') { editStudy(3); return; }
-    inPrep = false; startCollection();
+    inPrep = false; startCollection(); SM.chat.notify('start');
   });
+  $('#quoteBox').addEventListener('change', (e) => {
+    const id = e.target.dataset.panel; if (!id) return;
+    quote.off[e.target.checked ? 'delete' : 'add'](id); countQuote(quote); renderPrep();
+    $(`[data-panel="${id}"]`).focus({ preventScroll: true });
+  });
+  $('#managerBtn').addEventListener('click', () => SM.chat.open());
   // back to the same setup; the launch button returns here
   function editStudy(n) {
-    clearTimeout(quoteTimer);
+    clearTimeout(quoteTimer); SM.chat.unmount();
     $('#collectView').hidden = true; $('#setupView').hidden = false;
     $('#balance').textContent = SM.fmt(BALANCE);
     $('#launchBtn').innerHTML = `${SM.icon('back')}Вернуться к подготовке`;
-    $('#launchNote').textContent = 'Если изменить скринер, число людей или площадки, цену респондентов посчитаем заново';
+    $('#launchNote').textContent = 'Если изменить скринер, видео, число людей или площадки, цену респондентов посчитаем заново';
     STEPS.forEach((s) => seenSteps.add(s.n));
     renderSources(); goStep(n, true); window.scrollTo({ top: 0 });
     $(`.wiz-sec[data-step="${n}"]`).scrollIntoView({ block: 'start' });
@@ -1290,13 +1389,13 @@
   $('#editBtn').addEventListener('click', () => editStudy(2));
 
   function renderLinks(prep) {
-    const own = SOURCES[0], rows = quote ? quote.rows : pickedPanels().map((s) => ({ s, n: 0 }));
+    const own = SOURCES[0], rows = (quote ? quote.rows : pickedPanels().map((s) => ({ s, n: 0, on: true }))).filter((r) => prep || r.on);
     const item = (s, n, body) => `<div class="link-item"><div class="top">${srcTile(s)}<b>${s.name}</b><span class="n">${n}</span></div>${body || ''}</div>`;
     const url = `https://${LINK}`;
     $('#linkList').innerHTML = [
       state.sources.has('own') && item(own, '<span data-got="own"></span>', `<div class="link-url"><code>${url}</code><button class="btn btn-sm btn-icon" data-copy="${url}" aria-label="Скопировать ссылку">${SM.icon('copy')}</button></div>${prep ? '<p class="hint">Заработает, когда начнёте сбор</p>' : ''}`),
       state.sources.has('sm') && !rows.length && item(SOURCES[1], prep ? 'Подбираем площадки' : ''),
-      ...(paidPeople() ? rows.map((r) => item(r.s, prep ? (quote ? people(r.n) : 'Ждём цену') : `<span data-got="${r.s.id}" data-of="${r.n}"></span>`)) : []),
+      ...(paidPeople() ? rows.map((r) => item(r.s, prep ? (!quote ? 'Ждём цену' : r.on ? people(r.n) : 'Не выбрана') : `<span data-got="${r.s.id}" data-of="${r.n}"></span>`)) : []),
     ].filter(Boolean).join('');
   }
 
@@ -1307,7 +1406,9 @@
     $('#pGoal').textContent = SM.fmt(state.n);
     renderLinks(false);
     SM.store.set('study', { name: state.name, n: state.n });
-    collectQ = allQs().filter((x) => x.quota).map((x) => ({ text: x.text, g: quotaPeople(x) }));
+    collectQ = allQs().filter((x) => x.quota).map((x) => ({ text: `Квоты: ${x.text}`, g: quotaPeople(x) }));
+    // people go to the videos in turn, so the groups fill at one pace
+    if (isSplit()) collectQ.unshift({ text: 'Кто какое видео смотрит', even: true, g: vidSteps().map((st, i) => ({ o: { t: `Группа ${i + 1}: ${videoOf(st).name}` }, n: st.n })) });
     $('#cQuotas').hidden = !collectQ.length;
     simulate();
   }
@@ -1316,13 +1417,13 @@
   const PACE = [1, 1.6, 0.8, 1.3, 0.6];
   function renderCollectQuotas(done) {
     $('#cQuotas').innerHTML = collectQ.map((q) => {
-      const got = q.g.map(() => 0);
+      const got = q.g.map(() => 0), pace = (i) => (q.even ? 1 : PACE[i % 5]);
       for (let k = 0; k < done; k++) {
         let best = -1;
-        q.g.forEach((g, i) => { if (got[i] < g.n && (best < 0 || (got[i] + 1) / (g.n * PACE[i % 5]) < (got[best] + 1) / (q.g[best].n * PACE[best % 5]))) best = i; });
+        q.g.forEach((g, i) => { if (got[i] < g.n && (best < 0 || (got[i] + 1) / (g.n * pace(i)) < (got[best] + 1) / (q.g[best].n * pace(best)))) best = i; });
         if (best >= 0) got[best]++;
       }
-      return `<div class="cq"><span class="hint">Квоты: ${esc(q.text)}</span>${q.g.map((g, i) => `<div class="cq-row"><span class="quota-l">${esc(g.o.t)}</span><span class="bar"><span class="bar-done" style="transform:scaleX(${got[i] / g.n})"></span></span><span class="quota-n">${got[i] >= g.n ? 'Набрана' : `${got[i]} из ${g.n}`}</span></div>`).join('')}</div>`;
+      return `<div class="cq"><span class="hint">${esc(q.text)}</span>${q.g.map((g, i) => `<div class="cq-row"><span class="quota-l" title="${esc(g.o.t)}">${esc(g.o.t)}</span><span class="bar"><span class="bar-done" style="transform:scaleX(${got[i] / g.n})"></span></span><span class="quota-n">${got[i] >= g.n ? 'Набрана' : `${got[i]} из ${g.n}`}</span></div>`).join('')}</div>`;
     }).join('');
   }
   $('#linkList').addEventListener('click', (e) => {
@@ -1335,12 +1436,10 @@
   function simulate() {
     const goal = state.n, c = costOf(), reserve = reserveOf(), srcs = [...document.querySelectorAll('[data-got]')], bal = BALANCE + (resumed ? reserve : 0); // the list shows the balance without the reserve
     const perPerson = (c.upTo ? c.total * 0.85 : c.total) / goal + (reserve - c.total) / goal; // a conditional video does not reach everyone
-    let open = resumed * 4, cam = Math.round(resumed * 1.25), scr = Math.round(resumed * 2.4), done = resumed, proc = 0, rej = 0;
+    let done = resumed, proc = 0, rej = 0;
     simStep = () => {
       const add = Math.ceil(goal / 40);
       if (done < goal) {
-        // same order as the path: link, screener, camera, video
-        open += add * 4; scr += Math.round(add * 2.4); cam += Math.round(add * 1.25);
         proc += Math.min(goal - done - proc, add); rej += Math.random() < 0.4 ? 1 : 0;
         const finished = Math.min(proc, Math.ceil(add * 0.9)); proc -= finished; done += finished;
       }
@@ -1348,7 +1447,11 @@
       $('#barDone').style.transform = `scaleX(${done / goal})`;
       $('#barProc').style.transform = `scaleX(${Math.min(1, (done + proc) / goal)})`;
       $('#lgDone').textContent = done; $('#lgProc').textContent = proc; $('#lgRej').textContent = rej;
-      $('#fOpen').textContent = SM.fmt(open); $('#fCam').textContent = SM.fmt(cam); $('#fScr').textContent = SM.fmt(scr); $('#fDone').textContent = SM.fmt(done + proc + rej);
+      // link, camera, screener, video. The camera loses most: the benchmark is 1600 → 160 → 96 → 85
+      const end = done + proc + rej;
+      [['#fOpen', 1600], ['#fCam', 160], ['#fScr', 96], ['#fDone', 85]].forEach(([k, of]) => { $(k).textContent = SM.fmt(Math.round(end * of / 85)); });
+      const days = done < goal && daysOf(1 - done / goal);
+      $('#pLeft').textContent = days ? `${state.sources.has('own') ? 'Площадкам осталось' : 'Осталось'} примерно ${days}` : '';
       // each platform brings its share, the own link brings the rest
       let rest = done;
       srcs.filter((x) => x.dataset.of).forEach((x) => { const k = Math.min(rest, Math.round(done * x.dataset.of / goal)); rest -= k; x.textContent = `${SM.fmt(k)} из ${SM.fmt(+x.dataset.of)}`; });
@@ -1357,7 +1460,7 @@
       $('#cSpent').textContent = rub(spent); $('#cReserve').textContent = rub(over ? 0 : reserve - spent);
       $('#balance').textContent = SM.fmt(bal - (over ? spent : reserve));
       if (over) {
-        clearInterval(sim); sim = null; $('#finishSim').classList.add('pulse'); $('#pauseBtn').hidden = true;
+        clearInterval(sim); sim = null; $('#finishSim').classList.add('pulse'); $('#pauseBtn').hidden = true; SM.chat.notify('report');
         SM.toast(spent < reserve ? `Сбор завершён, ${rub(reserve - spent)} вернулись на баланс` : 'Сбор завершён, отчёт готов');
       }
     };
@@ -1367,11 +1470,11 @@
     if (sim) { clearInterval(sim); sim = null; e.target.textContent = 'Продолжить'; SM.toast('Сбор приостановлен'); }
     else { e.target.textContent = 'Приостановить'; sim = setInterval(simStep, 700); }
   });
-  $('#finishSim').addEventListener('click', () => { location.href = state.videos.filter((v) => v.progress >= 1).length > 1 ? 'report.html' : 'report.html?study=sber-vklad'; });
+  $('#finishSim').addEventListener('click', () => { location.href = `report.html?${state.videos.filter((v) => v.progress >= 1).length > 1 ? '' : 'study=sber-vklad&'}from=${chatId}`; });
 
   /* ---------- respondent preview ---------- */
   const dlg = $('#preview');
-  let pv = 0, pvTimer, pvRaf;
+  let pv = 0, pvTimer, pvRaf, pvTurn = -1; // the turn gives the next video each time, as it goes for real people
   // shuffled for each respondent: pinned options and the text ones under images stay where they are
   const order = (x) => {
     if (!x.shuffle) return x.options;
@@ -1383,6 +1486,7 @@
   const bye = () => (paidPeople() ? 'Сейчас вернём вас на площадку.' : 'Страницу можно закрыть.');
   const pvScreens = () => {
     const ready = state.videos.filter((v) => v.progress >= 1);
+    const line = isSplit() ? vidSteps().filter((st) => videoOf(st).progress >= 1) : [], turn = line[pvTurn % line.length];
     const ask = (x, st) => {
       const opts = order(x).map((o) => `<label class="${o.pic ? 'pv-img' : ''}"><input type="${isMulti(x) ? 'checkbox' : 'radio'}" name="pvq" data-oid="${o.id}" ${isMulti(x) && isExcl(o) ? 'data-none' : ''} ${o.pic && !o.t.trim() ? `aria-label="${optName(x, o)}"` : ''}>${o.pic ? `<img alt="" src="${o.pic.src}">${o.t.trim() ? `<span>${esc(o.t)}</span>` : ''}` : esc(o.t) || '—'}</label>`).join('');
       const pics = x.options.filter((o) => o.pic).length;
@@ -1393,15 +1497,16 @@
     };
     const watch = (v) => ({ kind: 'video', v: v?.v || 'a', html: `<div class="pv-card" style="width:100%"><div class="pv-video">${v?.src ? `<video id="pvFile" src="${v.src}" playsinline></video>` : '<canvas id="pvCanvas" width="1120" height="630"></canvas>'}</div><p>${v ? esc(v.name) : 'Видео не загружено, показываем пример'}</p></div>` });
     return [
-      { html: `<div class="pv-card"><span class="ico c-accent">${SM.icon('shield')}</span><h2>Здравствуйте! Спасибо, что участвуете</h2><p>Ответьте на пару вопросов и посмотрите короткое видео. Камера нужна, чтобы увидеть реакцию. Запись лица не хранится.</p></div>` },
-      ...state.screener.map((x) => ask(x)),
+      { html: `<div class="pv-card"><span class="ico c-accent">${SM.icon('shield')}</span><h2>Здравствуйте! Спасибо, что участвуете</h2><p>Включите камеру, ответьте на пару вопросов и посмотрите короткое видео. Камера нужна, чтобы увидеть реакцию. Запись лица не хранится.</p><p>Продолжая, вы соглашаетесь на съёмку во время исследования.</p></div>`, next: 'Согласиться и продолжить' },
       { kind: 'cam', html: `<div class="pv-card"><div class="cam" id="cam"><span class="face"></span><span class="oval"></span></div><h2>Поместите лицо в овал</h2><p>Сядьте к свету и смотрите в экран.</p></div>` },
+      ...state.screener.map((x) => ask(x)),
       { kind: 'calib', html: `<div class="pv-card" style="width:100%"><div class="calib"><i id="dot" style="left:10%;top:15%"></i></div><h2>Следите глазами за точкой</h2></div>` },
       ...(ready.length ? [] : [watch()]),
       ...state.steps.flatMap((st) => {
         const v = st.kind === 'video' && videoOf(st);
+        if (v && turn && turn !== st) return [];
         const asks = st.qs.map((x) => ask(x, st));
-        return v ? (v.progress >= 1 ? [{ ...watch(v), name: v.name, owners: st.cond ? [st] : [] }, ...asks] : []) : asks;
+        return v ? (v.progress >= 1 ? [{ ...watch(v), name: v.name, group: turn && vidSteps().indexOf(st) + 1, owners: st.cond && !turn ? [st] : [] }, ...asks] : []) : asks;
       }),
       { html: `<div class="pv-card"><span class="ico c-green">${SM.icon('check')}</span><h2>Готово, спасибо!</h2><p>${bye()}</p></div>` },
     ];
@@ -1448,7 +1553,7 @@
       skipped.push(s.q ? s.q.text.trim() || 'Новый вопрос' : s.name);
     } while (pv < screens.length - 1);
     showPv();
-    pvSay(skipped.length ? `Пропущено по условию: ${skipped.length > 1 ? skipped.length : `«${skipped[0]}»`}` : '');
+    pvSay(skipped.length ? `Пропущено по условию: ${skipped.length > 1 ? skipped.length : `«${skipped[0]}»`}` : screens[pv].group ? `Группа ${screens[pv].group}. Следующий увидит другое видео` : '');
   }
   function showPv() {
     const screens = pvScreens();
@@ -1456,7 +1561,7 @@
     $('#pvSteps').innerHTML = screens.map((_, i) => `<span class="${i <= pv ? 'on' : ''}"></span>`).join('');
     const cur = pvOut ? { html: `<div class="pv-card"><span class="ico">${SM.icon('door')}</span><h2>Спасибо, что уделили время</h2><p>Для этого исследования нужны другие участники. ${bye()}</p></div>` } : screens[pv];
     $('#pvStage').innerHTML = cur.html;
-    $('#pvNext').textContent = pvOut || pv === screens.length - 1 ? 'Закрыть' : 'Далее';
+    $('#pvNext').textContent = pvOut || pv === screens.length - 1 ? 'Закрыть' : cur.next || 'Далее';
     if (cur.kind === 'cam') setTimeout(() => $('#cam')?.classList.add('ok'), 900);
     if (cur.kind === 'calib') {
       const pts = [[10, 15], [90, 15], [50, 50], [10, 85], [90, 85]]; let k = 0;
@@ -1474,7 +1579,7 @@
       pvRaf = requestAnimationFrame(draw);
     }
   }
-  $('#previewBtn').addEventListener('click', () => { pv = 0; pvA = {}; pvOut = false; pvSay(''); dlg.showModal(); showPv(); });
+  $('#previewBtn').addEventListener('click', () => { pv = 0; pvTurn++; pvA = {}; pvOut = false; pvSay(''); dlg.showModal(); showPv(); });
   // every question needs an answer: screening, quotas and conditions all rely on it
   function pvAnswered() {
     const stage = $('#pvStage'), number = stage.querySelector('.pv-number input'), text = stage.querySelector('.pv-open textarea'), picks = [...stage.querySelectorAll('input[name=pvq]')];
