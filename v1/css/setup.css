@@ -801,8 +801,8 @@ textarea.grow { display: block; width: 100%; height: auto; min-height: 36px; pad
 /* summary */
 .checklist li { align-items: flex-start; }
 .checklist .link-btn { color: var(--ink); text-decoration-color: var(--line-strong); }
-.checklist li.warn .c { border: 0; background: none; }
-.checklist li.warn .c svg { width: 18px; height: 18px; color: var(--amber); }
+.checklist li.warn .c { border: 0; background: none; box-shadow: none; }
+.checklist li.warn .c svg { width: 18px; height: 18px; color: var(--amber); opacity: 1; }
 .checklist li.warn .link-btn { color: var(--amber-ink); }
 
 @media (max-width: 1180px) {
