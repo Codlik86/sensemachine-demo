@@ -100,7 +100,8 @@ svg { flex: none; vertical-align: middle; }
 
 .page { max-width: 1280px; margin: 0 auto; padding: 24px 24px 80px; }
 
-/* ---------- Buttons ---------- */
+/* ---------- Buttons ----------
+   BoardUI sizes only: 36 by default, 32 for .btn-sm. No other heights. */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 36px; padding: 0 12px; border-radius: 10px;
@@ -119,7 +120,6 @@ svg { flex: none; vertical-align: middle; }
 .btn-primary:active { background: var(--grad-primary-active); }
 .btn-ghost { border-color: transparent; background: transparent; box-shadow: none; color: var(--ink); }
 .btn-sm { height: 32px; padding: 0 10px; border-radius: 8px; }
-.btn-lg { height: 40px; padding: 0 16px; }
 .btn-block { width: 100%; }
 .btn-icon { width: 36px; padding: 0; }
 .btn-icon.btn-sm { width: 32px; }
